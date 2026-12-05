@@ -75,11 +75,11 @@ export default function XProjectCard({ project, favorite }: XProjectCardProps) {
     const name = project.projectName || "Untitled project";
 
     return (
-        <article className="card card-interactive flex h-full flex-col">
+        <article className="card card-interactive relative flex h-full cursor-pointer flex-col">
             <div className="flex items-start gap-3">
                 <div className="min-w-0 flex-1">
                     <h2 className="text-title text-text-primary">
-                        <Link to={`/xtasks/${project.id}`} onMouseEnter={warmBoard} onFocus={warmBoard} className="rounded-chip hover:underline hover:decoration-border-input hover:underline-offset-4">
+                        <Link to={`/xtasks/${project.id}`} onMouseEnter={warmBoard} onFocus={warmBoard} className="rounded-chip after:absolute after:inset-0 after:rounded-[inherit] after:content-['']">
                             {name}
                         </Link>
                     </h2>
@@ -91,7 +91,7 @@ export default function XProjectCard({ project, favorite }: XProjectCardProps) {
                     aria-pressed={isFavorite}
                     aria-label={isFavorite ? `Remove ${name} from favourites` : `Add ${name} to favourites`}
                     title={isFavorite ? "Remove from favourites" : "Add to favourites"}
-                    className={`btn btn-plain btn-icon -mr-1.5 -mt-1.5 ${isFavorite ? "!text-text-primary" : ""}`}
+                    className={`btn btn-plain btn-icon relative z-10 -mr-1.5 -mt-1.5 ${isFavorite ? "!text-text-primary" : ""}`}
                 >
                     <Icon name="star" size={16} strong={isFavorite} />
                 </button>
@@ -118,10 +118,8 @@ export default function XProjectCard({ project, favorite }: XProjectCardProps) {
                 </p>
             )}
 
-            <div className="mt-auto flex items-center gap-1 pt-5">
-                <BtnLink to={`/xtasks/${project.id}`} variant="ghost" icon="board" className="mr-auto" onMouseEnter={warmBoard} onFocus={warmBoard}>
-                    Open board
-                </BtnLink>
+            <div className="mt-auto flex justify-end pt-5">
+                <div className="relative z-10 flex items-center gap-1">
                 <Btn
                     variant="plain"
                     iconOnly
@@ -132,6 +130,7 @@ export default function XProjectCard({ project, favorite }: XProjectCardProps) {
                 />
                 <BtnLink to={`/xeditproject/${project.id}`} variant="plain" iconOnly icon="pencil" label="Edit project" />
                 <BtnLink to={`/xdeleteproject/${project.id}`} variant="plain" iconOnly icon="trash" label="Delete project" />
+                </div>
             </div>
         </article>
     );
