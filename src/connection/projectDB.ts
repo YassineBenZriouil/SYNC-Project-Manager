@@ -1,19 +1,20 @@
 import {
     collection,
     addDoc,
-    getFirestore,
     deleteDoc,
     doc,
     updateDoc,
     arrayUnion,
+    arrayRemove,
     getDoc,
     query,
     where,
     getDocs,
-    arrayRemove,
+    runTransaction,
 } from "firebase/firestore";
 
-import { fetchingUserUIDByEmail, UserIsCreator_P } from "./userDB";
+import { db } from "../firebase";
+import { getCurrentUserPath, getCurrentUserUID, UserIsCreator_P } from "./userDB";
 import { getErrorMessage } from "../utility/errors";
 import type {
     MutationResult,
@@ -24,76 +25,64 @@ import type {
     ProjectUpdate,
     ProjectWithId,
     User,
-    UserPath,
 } from "../types";
 
-const db = getFirestore();
-
+/** Projects the signed-in user created or joined, deduplicated. */
 export const fetchCurrentUserprojects = async (): Promise<ProjectWithId[]> => {
-    const userUID = await fetchingUserUIDByEmail();
-    if (!userUID) {
-        console.log("No user found for the provided email");
+    const userPath = await getCurrentUserPath();
+    if (!userPath) {
         return [];
     }
 
-    const userPath: UserPath = `/Users/${userUID}`;
     const projectsRef = collection(db, "Projects");
-
-    const creatorQuery = query(projectsRef, where("creator", "==", userPath));
-
-    const collabsQuery = query(
-        projectsRef,
-        where("collabs", "array-contains", userPath)
-    );
-
-    // Execute both queries
     const [creatorSnapshot, collabsSnapshot] = await Promise.all([
-        getDocs(creatorQuery),
-        getDocs(collabsQuery),
+        getDocs(query(projectsRef, where("creator", "==", userPath))),
+        getDocs(query(projectsRef, where("collabs", "array-contains", userPath))),
     ]);
 
-    // Combine results, avoiding duplicates using a Map with document IDs as keys
     const projectsMap = new Map<string, ProjectWithId>();
-
-    creatorSnapshot.docs.forEach((doc) => {
-        projectsMap.set(doc.id, { id: doc.id, ...(doc.data() as Project) });
-    });
-
-    collabsSnapshot.docs.forEach((doc) => {
-        if (!projectsMap.has(doc.id)) {
-            projectsMap.set(doc.id, { id: doc.id, ...(doc.data() as Project) });
-        }
-    });
-
+    for (const snapshot of [creatorSnapshot, collabsSnapshot]) {
+        snapshot.docs.forEach((d) => {
+            if (!projectsMap.has(d.id)) {
+                projectsMap.set(d.id, { id: d.id, ...(d.data() as Project) });
+            }
+        });
+    }
     return Array.from(projectsMap.values());
 };
 
 export const addprojecthandler = async (project: NewProject): Promise<void> => {
-    const projectsRef = collection(db, "Projects");
-    await addDoc(projectsRef, project);
+    const userPath = await getCurrentUserPath();
+    if (!userPath) {
+        throw new Error("No user is currently logged in.");
+    }
+    if (project.creator !== userPath) {
+        throw new Error("A project can only be created for the signed-in user.");
+    }
+    await addDoc(collection(db, "Projects"), project);
 };
 
+/**
+ * Case-insensitive search over the signed-in user's own projects.
+ *
+ * Previously this downloaded every project in the database (including other
+ * users' private projects) and filtered client-side.
+ */
 export const searchprojectByQuery = async (
     searchQuery: string
 ): Promise<ProjectWithId[]> => {
-    const projectsRef = collection(db, "Projects");
-    const projectsSnapshot = await getDocs(projectsRef);
-    return projectsSnapshot.docs
-        .map((doc): ProjectWithId => ({ id: doc.id, ...(doc.data() as Project) }))
-        .filter(
-            (project) =>
-                project.projectName
-                    .toLowerCase()
-                    .includes(searchQuery.toLowerCase()) ||
-                project.description
-                    .toLowerCase()
-                    .includes(searchQuery.toLowerCase())
-        );
+    const needle = searchQuery.trim().toLowerCase();
+    const projects = await fetchCurrentUserprojects();
+    if (!needle) return projects;
+    return projects.filter(
+        (project) =>
+            (project.projectName ?? "").toLowerCase().includes(needle) ||
+            (project.description ?? "").toLowerCase().includes(needle)
+    );
 };
 
 export const fetchprojectById = async (projectId: string): Promise<Project | null> => {
-    const projectRef = doc(db, "Projects", projectId);
-    const projectSnapshot = await getDoc(projectRef);
+    const projectSnapshot = await getDoc(doc(db, "Projects", projectId));
     return projectSnapshot.exists() ? (projectSnapshot.data() as Project) : null;
 };
 
@@ -101,17 +90,20 @@ export const deleteprojectHandler = async (
     projectId: string
 ): Promise<MutationResult | NotAllowed> => {
     try {
-        const Allowed = await UserIsCreator_P(projectId);
-
-        if (!Allowed) {
-            console.log("User is not authorized to delete this project");
+        const allowed = await UserIsCreator_P(projectId);
+        if (!allowed) {
             return "NA";
         }
 
-        // If authorized, proceed with deletion
-        const projectRef = doc(db, "Projects", projectId); // Ensure correct collection name
-        await deleteDoc(projectRef);
-        await deleteAllTasks(projectId);
+        // Delete the tasks first: the security rules authorise task deletion
+        // by looking the project up, which fails once the project is gone.
+        // Stopping here on failure also avoids orphaned tasks.
+        const tasksResult = await deleteAllTasks(projectId);
+        if (!tasksResult.success) {
+            return tasksResult;
+        }
+
+        await deleteDoc(doc(db, "Projects", projectId));
 
         return { success: true, message: "Project deleted successfully" };
     } catch (error) {
@@ -120,23 +112,28 @@ export const deleteprojectHandler = async (
     }
 };
 
+/**
+ * Deletes every task of a project. Each delete is its own request (rather
+ * than one write batch) because the security rules look the project up for
+ * every task, and batched writes share a small budget of such lookups.
+ */
 export const deleteAllTasks = async (projectId: string): Promise<MutationResult> => {
-    const reformattedProjectId: ProjectPath = `Projects/${projectId}`;
+    const projectPath: ProjectPath = `Projects/${projectId}`;
     try {
-        // Query for tasks belonging to the specific project
-        const tasksCollectionRef = collection(db, "Tasks");
-        const tasksQuery = query(
-            tasksCollectionRef,
-            where("project", "==", reformattedProjectId)
-        );
-        const querySnapshot = await getDocs(tasksQuery);
-
-        // Delete each task document that matches the project ID
-        const deletePromises = querySnapshot.docs.map((taskDoc) =>
-            deleteDoc(doc(db, "Tasks", taskDoc.id))
+        const querySnapshot = await getDocs(
+            query(collection(db, "Tasks"), where("project", "==", projectPath))
         );
 
-        await Promise.all(deletePromises);
+        const results = await Promise.allSettled(
+            querySnapshot.docs.map((taskDoc) => deleteDoc(taskDoc.ref))
+        );
+        const failed = results.filter((r) => r.status === "rejected").length;
+        if (failed > 0) {
+            return {
+                success: false,
+                message: `Could not delete ${failed} of ${results.length} tasks`,
+            };
+        }
 
         return {
             success: true,
@@ -150,39 +147,45 @@ export const deleteAllTasks = async (projectId: string): Promise<MutationResult>
 
 export const fetchProjectWorkFlow = async (projectId: string): Promise<string[]> => {
     try {
-        const projectRef = doc(db, "Projects", projectId);
-        const projectSnapshot = await getDoc(projectRef);
-
+        const projectSnapshot = await getDoc(doc(db, "Projects", projectId));
         if (!projectSnapshot.exists()) {
-            console.log(`Project with ID ${projectId} not found.`);
             return [];
         }
-
-        const workflowList = (projectSnapshot.data() as Project).workflow || [];
-        console.log("Fetched workflow:", workflowList);
-
-        return workflowList;
+        return (projectSnapshot.data() as Project).workflow || [];
     } catch (error) {
         console.error("Error fetching workflow:", error);
         return [];
     }
 };
 
+/**
+ * Updates a project's editable fields (name, description, workflow).
+ *
+ * The edit form passes back the whole document it loaded. Writing all of it
+ * would overwrite `collabs` with a stale copy (dropping anyone who joined in
+ * the meantime) and let a client rewrite `creator`, so only the editable
+ * fields are written.
+ */
 export const editprojectHandler = async (
     projectId: string,
     updatedProject: ProjectUpdate
 ): Promise<MutationResult | NotAllowed> => {
     try {
         const allowed = await UserIsCreator_P(projectId);
-
         if (!allowed) {
-            console.log("User is not authorized to edit this project");
             return "NA";
         }
 
-        const projectRef = doc(db, "Projects", projectId);
-        await updateDoc(projectRef, updatedProject);
+        const changes: Partial<Pick<Project, "projectName" | "description" | "workflow">> = {};
+        if (updatedProject.projectName !== undefined) changes.projectName = updatedProject.projectName;
+        if (updatedProject.description !== undefined) changes.description = updatedProject.description;
+        if (updatedProject.workflow !== undefined) changes.workflow = updatedProject.workflow;
 
+        if (Object.keys(changes).length === 0) {
+            return { success: false, message: "Nothing to update" };
+        }
+
+        await updateDoc(doc(db, "Projects", projectId), changes);
         return { success: true, message: "Project updated successfully" };
     } catch (error) {
         console.error("Error updating project:", error);
@@ -190,65 +193,64 @@ export const editprojectHandler = async (
     }
 };
 
+/**
+ * Adds the signed-in user to a project's collaborators. `code` is the project
+ * ID. `User` is kept for compatibility; it must be the signed-in user's UID.
+ * Throws on failure.
+ */
 export const joinproject = async (code: string, User: string | null): Promise<boolean> => {
-    try {
-        const projectRef = doc(db, "Projects", code);
-        await updateDoc(projectRef, {
-            collabs: arrayUnion(`/Users/${User}`), // Using arrayUnion to add to array instead of overwriting
-        });
-        return true; // Add a return value for success
-    } catch (error) {
-        console.error("Error joining project: ", error);
-        throw error; // Re-throw error for handling
+    const projectId = code.trim();
+    if (!projectId || projectId.includes("/")) {
+        throw new Error("Invalid project code.");
     }
-};
 
-export const setFavoriteProjects = async (projectId: string): Promise<boolean> => {
-    const userUID = await fetchingUserUIDByEmail();
-    if (!userUID) {
+    const uid = await getCurrentUserUID();
+    if (!uid) {
         throw new Error("No user is currently logged in.");
     }
-
-    const userRef = doc(db, "Users", userUID);
-
-    try {
-        const userDoc = await getDoc(userRef);
-        const favProjects = userDoc.exists() ? (userDoc.data() as User).Fav || [] : [];
-
-        const isAlreadyFav = favProjects.includes(projectId);
-        await updateDoc(userRef, {
-            Fav: isAlreadyFav
-                ? arrayRemove(projectId) // Remove if already favorited
-                : arrayUnion(projectId), // Add if not favorited
-        });
-
-        return !isAlreadyFav; // Returns true if added, false if removed
-    } catch (error) {
-        console.error("Error toggling favorite project: ", error);
-        throw error;
+    if (User && User !== uid) {
+        throw new Error("Can only join a project as the signed-in user.");
     }
+
+    // A blind arrayUnion: non-members cannot read the project (see
+    // firestore.rules), and arrayUnion is idempotent and race-free. It fails
+    // with not-found if the code does not match a project.
+    await updateDoc(doc(db, "Projects", projectId), {
+        collabs: arrayUnion(`/Users/${uid}`),
+    });
+    return true;
+};
+
+/** Toggles a project in the user's favourites. Resolves to the new state. */
+export const setFavoriteProjects = async (projectId: string): Promise<boolean> => {
+    const uid = await getCurrentUserUID();
+    if (!uid) {
+        throw new Error("No user is currently logged in.");
+    }
+    const userRef = doc(db, "Users", uid);
+
+    // A transaction so two quick toggles (or two tabs) cannot both read the
+    // same "before" state and leave the favourite in the wrong state.
+    return runTransaction(db, async (transaction) => {
+        const userDoc = await transaction.get(userRef);
+        if (!userDoc.exists()) {
+            throw new Error("User profile not found.");
+        }
+        const favProjects = (userDoc.data() as User).Fav || [];
+        const isAlreadyFav = favProjects.includes(projectId);
+        transaction.update(userRef, {
+            Fav: isAlreadyFav ? arrayRemove(projectId) : arrayUnion(projectId),
+        });
+        return !isAlreadyFav;
+    });
 };
 
 export const checkProjectFavoriteStatus = async (projectId: string): Promise<boolean> => {
     try {
-        const userId = await fetchingUserUIDByEmail(); // Make sure to await this
-
-        if (!userId) {
-            console.error("No user ID found");
-            return false;
-        }
-
-        // Get the user document
-        const userRef = doc(db, "Users", userId);
-        const userDoc = await getDoc(userRef);
-
-        // Check if the user exists and has favorites
-        if (userDoc.exists()) {
-            const favProjects = (userDoc.data() as User).Fav || [];
-            return favProjects.includes(projectId);
-        }
-
-        return false;
+        const uid = await getCurrentUserUID();
+        if (!uid) return false;
+        const userDoc = await getDoc(doc(db, "Users", uid));
+        return userDoc.exists() && ((userDoc.data() as User).Fav || []).includes(projectId);
     } catch (error) {
         console.error("Error checking favorite status:", error);
         return false;
@@ -257,34 +259,22 @@ export const checkProjectFavoriteStatus = async (projectId: string): Promise<boo
 
 export const fetchFavoriteProjects = async (): Promise<ProjectWithId[]> => {
     try {
-        const userUID = await fetchingUserUIDByEmail();
-        if (!userUID) {
+        const uid = await getCurrentUserUID();
+        if (!uid) {
             throw new Error("No user is currently logged in.");
         }
 
-        // Get user's favorite project IDs
-        const userRef = doc(db, "Users", userUID);
-        const userDoc = await getDoc(userRef);
-        const favoriteProjectIds = userDoc.exists()
-            ? (userDoc.data() as User).Fav || []
-            : [];
-
+        const userDoc = await getDoc(doc(db, "Users", uid));
+        const favoriteProjectIds = userDoc.exists() ? (userDoc.data() as User).Fav || [] : [];
         if (favoriteProjectIds.length === 0) {
-            return []; // No favorites, return empty
+            return [];
         }
 
-        // Fetch all user's projects
+        // Only projects the user can still see (deleted or left projects drop out).
         const allProjects = await fetchCurrentUserprojects();
-
-        // Filter only the favorite projects
-        const favoriteProjects = allProjects.filter((project) =>
-            favoriteProjectIds.includes(project.id)
-        );
-
-        console.log("Favorite projects:", favoriteProjects);
-        return favoriteProjects;
+        return allProjects.filter((project) => favoriteProjectIds.includes(project.id));
     } catch (error) {
         console.error("Error fetching favorite projects:", error);
-        return []; // Return empty array on error
+        return [];
     }
 };

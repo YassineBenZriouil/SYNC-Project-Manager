@@ -1,0 +1,170 @@
+rules_version = '2';
+
+// Security rules for SYNC. The Firebase web config ships in the client bundle
+// (and this repo is public), so these rules are the only real access control.
+//
+// Data model (see src/types.ts):
+//   Users/{uid}     { userName, email, Fav?: string[] }
+//   Projects/{id}   { projectName, description, workflow: string[],
+//                     creator: "/Users/{uid}", collabs?: ["/Users/{uid}"], createdAt }
+//   Tasks/{id}      { taskName, description, dueDate, details, steps: string[],
+//                     creator: "/Users/{uid}", project: "Projects/{id}",
+//                     state, createdAt, EditedBy?: email | null }
+//
+// Membership: a user is a member of a project if they created it or are in
+// `collabs`. The project ID doubles as the invite code: anyone signed in who
+// knows it can add *themselves* to `collabs` (without being able to read the
+// project first).
+//
+// Deploy with: firebase deploy --only firestore:rules
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ---------- helpers ----------
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    // The signed-in user as stored in creator/collabs fields.
+    function me() {
+      return '/Users/' + request.auth.uid;
+    }
+
+    function isMember(project) {
+      return project.creator == me() || me() in project.collabs;
+    }
+
+    // `p` is a task's `project` field, e.g. "Projects/abc".
+    function validProjectRef(p) {
+      return p is string && p.matches('^Projects/[^/]+$');
+    }
+
+    function projectData(p) {
+      return get(path('/databases/' + database + '/documents/' + p)).data;
+    }
+
+    function changed() {
+      return request.resource.data.diff(resource.data).affectedKeys();
+    }
+
+    function shortString(v, max) {
+      return v is string && v.size() <= max;
+    }
+
+    function validWorkflow(w) {
+      return w is list && w.size() >= 1 && w.size() <= 20;
+    }
+
+    // ---------- Users ----------
+
+    match /Users/{uid} {
+      // Only the user themselves. The app never reads other users' profiles.
+      allow read: if signedIn() && request.auth.uid == uid;
+
+      // Written once on registration (register.tsx).
+      allow create: if signedIn() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['userName', 'email', 'Fav'])
+        && shortString(request.resource.data.userName, 100)
+        && request.resource.data.email is string
+        && request.resource.data.email.lower() == request.auth.token.email.lower();
+
+      // Favourites toggle (and a future rename). Email stays tied to auth.
+      allow update: if signedIn() && request.auth.uid == uid
+        && changed().hasOnly(['userName', 'Fav'])
+        && shortString(request.resource.data.userName, 100)
+        && (!('Fav' in request.resource.data) || request.resource.data.Fav is list);
+
+      allow delete: if false;
+    }
+
+    // ---------- Projects ----------
+
+    match /Projects/{projectId} {
+      // Members only. Compatible with the app's two list queries:
+      //   where("creator", "==", me)  and  where("collabs", "array-contains", me)
+      allow read: if signedIn() && isMember(resource.data);
+
+      allow create: if signedIn()
+        && request.resource.data.keys().hasAll(['projectName', 'description', 'workflow', 'creator', 'createdAt'])
+        && request.resource.data.keys().hasOnly(['projectName', 'description', 'workflow', 'creator', 'createdAt', 'collabs'])
+        && request.resource.data.creator == me()
+        && shortString(request.resource.data.projectName, 200)
+        && shortString(request.resource.data.description, 5000)
+        && validWorkflow(request.resource.data.workflow)
+        && request.resource.data.createdAt is timestamp
+        && (!('collabs' in request.resource.data) || request.resource.data.collabs.size() == 0);
+
+      // 1. The creator edits name / description / workflow (and may manage collabs).
+      allow update: if signedIn()
+        && resource.data.creator == me()
+        && changed().hasOnly(['projectName', 'description', 'workflow', 'collabs'])
+        && shortString(request.resource.data.projectName, 200)
+        && shortString(request.resource.data.description, 5000)
+        && validWorkflow(request.resource.data.workflow);
+
+      // 2. Join with the invite code: add exactly yourself to collabs.
+      allow update: if signedIn()
+        && changed().hasOnly(['collabs'])
+        && request.resource.data.collabs.toSet()
+             == resource.data.get('collabs', []).toSet().union([me()].toSet())
+        && request.resource.data.collabs.size() <= resource.data.get('collabs', []).size() + 1;
+
+      // 3. Leave a project: remove exactly yourself from collabs.
+      allow update: if signedIn()
+        && changed().hasOnly(['collabs'])
+        && me() in resource.data.get('collabs', [])
+        && request.resource.data.collabs.toSet()
+             == resource.data.collabs.toSet().difference([me()].toSet());
+
+      allow delete: if signedIn() && resource.data.creator == me();
+    }
+
+    // ---------- Tasks ----------
+
+    match /Tasks/{taskId} {
+      // Your own tasks (fetchTotalTasks queries where("creator", "==", me)),
+      // or any task of a project you belong to (the board queries
+      // where("project", "==", "Projects/{id}")).
+      allow read: if signedIn()
+        && (resource.data.creator == me()
+            || (validProjectRef(resource.data.project)
+                && isMember(projectData(resource.data.project))));
+
+      // Members create tasks in their project, in one of its workflow states.
+      allow create: if signedIn()
+        && request.resource.data.keys().hasAll(['taskName', 'creator', 'project', 'state', 'createdAt'])
+        && request.resource.data.keys().hasOnly(['taskName', 'description', 'dueDate', 'details', 'steps', 'creator', 'project', 'state', 'createdAt', 'EditedBy'])
+        && request.resource.data.creator == me()
+        && validProjectRef(request.resource.data.project)
+        && isMember(projectData(request.resource.data.project))
+        && request.resource.data.state in projectData(request.resource.data.project).workflow
+        && shortString(request.resource.data.taskName, 200)
+        && request.resource.data.createdAt is timestamp;
+
+      // creator/project/createdAt are immutable. The task's creator may edit
+      // its content; any member may move it between workflow states (board
+      // drag and drop), stamping EditedBy with their own email.
+      allow update: if signedIn()
+        && validProjectRef(resource.data.project)
+        && isMember(projectData(resource.data.project))
+        && (
+          (resource.data.creator == me()
+            && changed().hasOnly(['taskName', 'description', 'dueDate', 'details', 'steps', 'state', 'EditedBy']))
+          || changed().hasOnly(['state', 'EditedBy'])
+        )
+        && (!('state' in changed())
+            || request.resource.data.state in projectData(resource.data.project).workflow)
+        && (!('EditedBy' in changed())
+            || request.resource.data.EditedBy == request.auth.token.email);
+
+      // The task's creator, or the project's creator (deleting a project
+      // deletes its tasks first; see deleteprojectHandler).
+      allow delete: if signedIn()
+        && (resource.data.creator == me()
+            || (validProjectRef(resource.data.project)
+                && projectData(resource.data.project).creator == me()));
+    }
+  }
+}
