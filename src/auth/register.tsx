@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useState, useEffect, type FormEvent } from "react";
 import { auth, db } from "../firebase";
 import { Link, useNavigate } from "react-router-dom";
 import { createUserWithEmailAndPassword } from "firebase/auth";
@@ -8,6 +8,7 @@ import { Spinner } from "../utility/loading";
 import Btn from "../utility/btn";
 import { getErrorCode, getErrorMessage } from "../utility/errors";
 import AuthShell from "./authShell";
+import useAuth from "../hooks/useAuth";
 
 export default function Register() {
     const [userName, setUserName] = useState("");
@@ -15,6 +16,14 @@ export default function Register() {
     const [password, setPassword] = useState("");
     const [loading, setLoading] = useState(false);
     const navigate = useNavigate();
+    const { user } = useAuth();
+
+    // Already signed in: go to the dashboard home. Skipped while the form is
+    // submitting, because Firebase signs the new account in before its
+    // Users document is written.
+    useEffect(() => {
+        if (user && !loading) navigate("/", { replace: true });
+    }, [user, loading, navigate]);
 
     const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
         e.preventDefault();
@@ -31,8 +40,10 @@ export default function Register() {
 
             await setDoc(doc(db, "Users", user.uid), { userName, email });
 
-            customToast("Account created. Log in to continue.", "success");
-            navigate("/login");
+            // Firebase signs the new account in, so useAuth moves App to the
+            // dashboard; send it to the home route.
+            customToast("Account created. Welcome to SYNC.", "success");
+            navigate("/");
         } catch (error) {
             console.error("User registration failed:", getErrorMessage(error));
             customToast(

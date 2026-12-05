@@ -1,40 +1,57 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { auth, db } from "../firebase";
+import { db } from "../firebase";
 import { getDoc, doc } from "firebase/firestore";
+import useAuth from "../hooks/useAuth";
+import { signOutUser } from "../connection/authDB";
 import { customToast } from "../utility/toast";
+import { getErrorMessage } from "../utility/errors";
+import { Spinner } from "../utility/loading";
 import Btn from "../utility/btn";
 import type { User } from "../types";
 import AuthShell from "./authShell";
 
 export default function Logout() {
     const [userDetails, setUserDetails] = useState<Partial<User>>({});
+    const [signingOut, setSigningOut] = useState(false);
     const navigate = useNavigate();
+    const { user } = useAuth();
+    const uid = user?.uid;
 
     useEffect(() => {
-        const unsubscribe = auth.onAuthStateChanged(async (user) => {
-            if (user) {
-                try {
-                    const docSnap = await getDoc(doc(db, "Users", user.uid));
-                    if (docSnap.exists()) {
-                        setUserDetails(docSnap.data() as User);
-                    } else {
-                        console.warn("No user document found.");
-                    }
-                } catch (error) {
-                    console.error("Error fetching user details:", error);
+        if (!uid) return;
+        let cancelled = false;
+        getDoc(doc(db, "Users", uid))
+            .then((docSnap) => {
+                if (cancelled) return;
+                if (docSnap.exists()) {
+                    setUserDetails(docSnap.data() as User);
+                } else {
+                    console.warn("No user document found.");
                 }
-            }
-        });
+            })
+            .catch((error: unknown) => {
+                console.error("Error fetching user details:", getErrorMessage(error));
+            });
+        return () => {
+            cancelled = true;
+        };
+    }, [uid]);
 
-        return () => unsubscribe(); // Cleanup listener
-    }, []);
-
-    const handleLogout = () => {
-        localStorage.removeItem("loggedInUser");
-        localStorage.removeItem("cart");
-        customToast("Logged out", "success");
-        navigate("/register");
+    const handleLogout = async () => {
+        if (signingOut) return;
+        setSigningOut(true);
+        try {
+            // Ends the Firebase session (and clears the legacy localStorage mirror).
+            await signOutUser();
+            localStorage.removeItem("cart");
+            customToast("Logged out", "success");
+            navigate("/register");
+        } catch (error) {
+            console.error("Logout failed:", getErrorMessage(error));
+            customToast("Couldn't log out. Try again.", "error");
+            setSigningOut(false);
+        }
     };
 
     return (
@@ -50,8 +67,8 @@ export default function Logout() {
                     <dd className="truncate text-value text-text-secondary">{userDetails.email || "Not set"}</dd>
                 </div>
             </dl>
-            <Btn variant="ghost" pair block icon="logout" className="mt-6" onClick={handleLogout}>
-                Log out
+            <Btn variant="ghost" pair block icon="logout" className="mt-6" onClick={handleLogout} disabled={signingOut}>
+                {signingOut ? <Spinner label="Logging out" /> : "Log out"}
             </Btn>
         </AuthShell>
     );

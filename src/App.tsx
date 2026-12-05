@@ -1,8 +1,13 @@
-import { useState, useEffect } from "react";
+import { lazy, Suspense } from "react";
 import { ToastContainer, cssTransition } from "react-toastify";
-import LandingLayout from "./layouts/landingLayout";
-import DashboardLayout from "./layouts/dashboardLayout";
+import useAuth from "./hooks/useAuth";
+import Loading from "./utility/loading";
 import "./style/useTheme"; // initialises the one shared theme store
+
+// Each layout is its own chunk: visitors never download the dashboard, and
+// signed-in users never download the landing pages.
+const LandingLayout = lazy(() => import("./layouts/landingLayout"));
+const DashboardLayout = lazy(() => import("./layouts/dashboardLayout"));
 
 // YBZ: toasts appear instantly and leave with a short fade (no slide).
 const instantToast = cssTransition({
@@ -11,19 +16,18 @@ const instantToast = cssTransition({
     collapseDuration: 150,
 });
 
-export default function App() {
-    const [loggedIn, setLoggedIn] = useState(
-        !!localStorage.getItem("loggedInUser")
+function PageLoader() {
+    return (
+        <div className="flex min-h-dvh items-center justify-center bg-bg-page px-6">
+            <Loading />
+        </div>
     );
+}
 
-    useEffect(() => {
-        const handleStorageChange = () => {
-            setLoggedIn(!!localStorage.getItem("loggedInUser"));
-        };
-
-        window.addEventListener("storage", handleStorageChange);
-        return () => window.removeEventListener("storage", handleStorageChange);
-    }, []);
+export default function App() {
+    // Firebase Auth is the source of truth. While it restores a persisted
+    // session, show the loader so returning users don't flash the landing page.
+    const { user, loading } = useAuth();
 
     return (
         <>
@@ -36,7 +40,13 @@ export default function App() {
                 closeOnClick
                 pauseOnFocusLoss={false}
             />
-            {loggedIn ? <DashboardLayout /> : <LandingLayout />}
+            {loading ? (
+                <PageLoader />
+            ) : (
+                <Suspense fallback={<PageLoader />}>
+                    {user ? <DashboardLayout /> : <LandingLayout />}
+                </Suspense>
+            )}
         </>
     );
 }

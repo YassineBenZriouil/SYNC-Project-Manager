@@ -7,18 +7,20 @@ import { Spinner } from "../utility/loading";
 import Btn from "../utility/btn";
 import { getErrorCode, getErrorMessage } from "../utility/errors";
 import AuthShell from "./authShell";
+import useAuth from "../hooks/useAuth";
 
 export default function Login() {
     const [email, setEmail] = useState("");
     const [password, setPassword] = useState("");
     const [loading, setLoading] = useState(false);
     const navigate = useNavigate();
+    const { user } = useAuth();
 
+    // Already signed in: go to the dashboard home. (App normally shows the
+    // dashboard layout before this page can mount; this is a safety net.)
     useEffect(() => {
-        if (localStorage.getItem("loggedInUser")) {
-            navigate("/logout"); // Redirect to logout if already signed in
-        }
-    }, [navigate]);
+        if (user) navigate("/", { replace: true });
+    }, [user, navigate]);
 
     const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
         e.preventDefault();
@@ -26,9 +28,8 @@ export default function Login() {
         setLoading(true);
 
         try {
+            // useAuth picks up the new session and App switches to the dashboard.
             await signInWithEmailAndPassword(auth, email, password);
-            localStorage.setItem("loggedInUser", email);
-            window.dispatchEvent(new Event("storage")); // Notify App
             customToast("Logged in", "success");
             navigate("/");
         } catch (error) {

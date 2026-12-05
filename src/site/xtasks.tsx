@@ -79,7 +79,7 @@ export default function MyTasks() {
                     const userTasks = await fetchProjectTasks(projectId);
                     setTasks(userTasks);
                 } else {
-                    const searchedTasks = await searchtaskByQuery(searchQuery);
+                    const searchedTasks = await searchtaskByQuery(searchQuery, projectId);
                     setTasks(searchedTasks);
                 }
             } catch (error) {

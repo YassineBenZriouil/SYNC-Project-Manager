@@ -4,6 +4,10 @@ import ThemeButton from "../style/themeBtn";
 import Brand from "../utility/brand";
 import Icon, { type IconName } from "../components/icon";
 import { fetchFavoriteProjects } from "../connection/projectDB";
+import { signOutUser } from "../connection/authDB";
+import useAuth from "../hooks/useAuth";
+import { customToast } from "../utility/toast";
+import { getErrorMessage } from "../utility/errors";
 import type { ProjectWithId } from "../types";
 
 /**
@@ -40,8 +44,6 @@ const pages: Page[] = [
     },
 ];
 
-const currentEmail = () => localStorage.getItem("loggedInUser") ?? "";
-
 function Avatar({ email }: { email: string }) {
     return (
         <span
@@ -60,12 +62,26 @@ export default function Nav() {
     const [sheetOpen, setSheetOpen] = useState(false);
     const sheetRef = useRef<HTMLDivElement>(null);
     const accountBtnRef = useRef<HTMLButtonElement>(null);
-    const email = currentEmail();
+    const [signingOut, setSigningOut] = useState(false);
+    const { user } = useAuth();
+    const email = user?.email ?? "";
 
-    const handleLogout = () => {
-        localStorage.removeItem("loggedInUser");
-        navigate("/");
-        window.location.reload();
+    // Every logout entry point (sidebar and phone account sheet) ends the
+    // Firebase session. useAuth then flips App to the landing layout, so no
+    // page reload is needed.
+    const handleLogout = async () => {
+        if (signingOut) return;
+        setSigningOut(true);
+        try {
+            await signOutUser();
+            localStorage.removeItem("cart");
+            customToast("Logged out", "success");
+            navigate("/");
+        } catch (error) {
+            console.error("Logout failed:", getErrorMessage(error));
+            customToast("Couldn't log out. Try again.", "error");
+            setSigningOut(false);
+        }
     };
 
     useEffect(() => {
@@ -80,8 +96,12 @@ export default function Nav() {
         handleshowFavo();
     }, []);
 
-    // Close the sheet on navigation.
-    useEffect(() => setSheetOpen(false), [location.pathname]);
+    // Close the sheet on navigation (state adjusted during render, not in an effect).
+    const [sheetPath, setSheetPath] = useState(location.pathname);
+    if (sheetPath !== location.pathname) {
+        setSheetPath(location.pathname);
+        setSheetOpen(false);
+    }
 
     // Sheet: Escape closes, focus moves in, page scroll locks; focus returns on close.
     useEffect(() => {
@@ -163,7 +183,7 @@ export default function Nav() {
                         <span className="min-w-0 truncate text-caption text-text-muted">{email || "Signed in"}</span>
                     </div>
                     <ThemeButton variant="row" />
-                    <button type="button" className="nav-row" onClick={handleLogout}>
+                    <button type="button" className="nav-row" onClick={handleLogout} disabled={signingOut}>
                         <Icon name="logout" size={14} />
                         <span>Log out</span>
                     </button>
@@ -230,7 +250,7 @@ export default function Nav() {
                         {favourites}
                         <div className="divider my-4" />
                         <ThemeButton variant="row" />
-                        <button type="button" className="nav-row min-h-touch-target" onClick={handleLogout}>
+                        <button type="button" className="nav-row min-h-touch-target" onClick={handleLogout} disabled={signingOut}>
                             <Icon name="logout" size={14} />
                             <span>Log out</span>
                         </button>

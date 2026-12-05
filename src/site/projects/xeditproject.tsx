@@ -4,6 +4,7 @@ import {
     fetchprojectById,
     editprojectHandler,
 } from "../../connection/projectDB";
+import { fetchProjectTasks } from "../../connection/tasksDB";
 import { customToast } from "../../utility/toast";
 import PageHeader from "../ui/pageHeader";
 import FormFooter from "../ui/formFooter";
@@ -23,6 +24,11 @@ export default function Xeditproject() {
     });
     const [loading, setLoading] = useState(false);
     const [workflowError, setWorkflowError] = useState(false);
+    // Tasks per workflow state, so states that still hold tasks can't be
+    // removed (their tasks would vanish from the board).
+    const [taskCounts, setTaskCounts] = useState<Record<string, number>>({});
+    const [savedWorkflow, setSavedWorkflow] = useState<string[]>([]);
+    const [blockedMessage, setBlockedMessage] = useState("");
 
     const navigate = useNavigate();
 
@@ -32,6 +38,7 @@ export default function Xeditproject() {
                 const data = await fetchprojectById(projectId);
                 if (data) {
                     setprojectData(data);
+                    setSavedWorkflow(data.workflow ?? []);
                 } else {
                     customToast("Project not found", "error");
                     navigate("/xprojects");
@@ -42,8 +49,23 @@ export default function Xeditproject() {
             }
         };
 
+        const fetchTaskCounts = async () => {
+            const tasks = await fetchProjectTasks(projectId);
+            const counts: Record<string, number> = {};
+            for (const task of tasks) {
+                counts[task.state] = (counts[task.state] ?? 0) + 1;
+            }
+            setTaskCounts(counts);
+        };
+
         fetchprojectData();
+        fetchTaskCounts();
     }, [projectId, navigate]);
+
+    const tasksInStateMessage = (state: string, count: number) =>
+        `"${state}" still has ${count} ${count === 1 ? "task" : "tasks"}. Move ${
+            count === 1 ? "it" : "them"
+        } to another state on the board before removing it.`;
 
     const handleInputChange = (e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
         const { name, value } = e.target;
@@ -55,6 +77,13 @@ export default function Xeditproject() {
 
     const handleWorkflowChange = (item: string, isChecked: boolean) => {
         setWorkflowError(false);
+        if (!isChecked && (taskCounts[item] ?? 0) > 0) {
+            const message = tasksInStateMessage(item, taskCounts[item]);
+            setBlockedMessage(message);
+            customToast(message, "error");
+            return;
+        }
+        setBlockedMessage("");
         if (isChecked) {
             setprojectData((prev) => ({
                 ...prev,
@@ -75,6 +104,19 @@ export default function Xeditproject() {
         if (!projectData.workflow || projectData.workflow.length === 0) {
             setWorkflowError(true);
             customToast("Choose at least one workflow state", "error");
+            setLoading(false);
+            return;
+        }
+
+        // Safety net (e.g. counts loaded after a state was already removed).
+        const blocked = savedWorkflow.find(
+            (state) => !projectData.workflow.includes(state) && (taskCounts[state] ?? 0) > 0
+        );
+        if (blocked) {
+            const message = tasksInStateMessage(blocked, taskCounts[blocked]);
+            setWorkflowError(true);
+            setBlockedMessage(message);
+            customToast(message, "error");
             setLoading(false);
             return;
         }
@@ -144,7 +186,13 @@ export default function Xeditproject() {
                     </div>
                     <div className={workflowError ? "rounded-control outline outline-1 outline-offset-8 outline-error-border" : ""}>
                         <WorkflowPicker value={projectData.workflow ?? []} onToggle={handleWorkflowChange} />
-                        {workflowError && <p className="error-text">Choose at least one state.</p>}
+                        {blockedMessage ? (
+                            <p className="error-text" role="alert">
+                                {blockedMessage}
+                            </p>
+                        ) : (
+                            workflowError && <p className="error-text">Choose at least one state.</p>
+                        )}
                     </div>
                     <FormFooter onCancel={handleCancel} submitLabel="Save changes" loading={loading} loadingLabel="Saving" />
                 </form>
