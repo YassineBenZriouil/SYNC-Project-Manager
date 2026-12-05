@@ -1,104 +1,74 @@
-import Btn from "../utility/btn";
-import Animations from "./../utility/animations";
-import { Link } from "react-router-dom";
+import { Container, CtaBand, SectionHeading } from "./sections";
+
+const principles = [
+    {
+        title: "Fewer features, on purpose",
+        text: "Most project tools grow until the tool is the project. SYNC keeps to what a small team uses every day and leaves the rest out.",
+    },
+    {
+        title: "The work is the interface",
+        text: "No colours fighting for attention, no badges, no confetti. Black, white and your tasks, so the state of the work is what stands out.",
+    },
+    {
+        title: "Shared by default",
+        text: "One board per project that everyone sees the same way. Moving a task is the update; nobody has to write a status report.",
+    },
+];
 
 export default function About() {
     return (
-        <div className="min-h-screen flex flex-col items-center justify-center px-6 py-16 bg-blue-400 text-blue-950 dark:bg-blue-950 dark:text-blue-400">
-            <Animations>
-                <div className="container mx-auto max-w-6xl">
-                    {/* Title Section */}
-                    <div className="text-center mb-16">
-                        <div className="flex items-center justify-center mb-3">
-                            <span className="bg-amber-400 h-1 w-16 rounded mr-2"></span>
-                            <span className="text-amber-400 font-semibold">
-                                ABOUT OUR PLATFORM
-                            </span>
-                        </div>
-                        <h2 className="text-4xl md:text-5xl font-bold mb-6">
-                            Organize Smarter, Work Better
-                        </h2>
-                        <p className="text-xl max-w-3xl mx-auto">
-                            We make project management effortless. With powerful
-                            tools and a user-friendly interface, anyone can
-                            master productivity in minutes.
+        <>
+            <section className="py-16 md:py-24">
+                <Container>
+                    <SectionHeading
+                        as="h1"
+                        eyebrow="About"
+                        title="Built to stay out of your way."
+                        lead="SYNC is a small, calm project manager. It exists so a team can agree on what is being worked on, by whom, and what comes next, without a meeting."
+                    />
+                </Container>
+            </section>
+
+            <section className="border-t border-border-default py-16 md:py-24">
+                <Container>
+                    <SectionHeading eyebrow="Principles" title="What we believe." />
+                    <ul className="mt-10 grid grid-cols-1 gap-4 md:mt-12 md:grid-cols-3">
+                        {principles.map((item) => (
+                            <li key={item.title} className="card">
+                                <h3 className="text-title text-text-primary">{item.title}</h3>
+                                <p className="mt-2 text-[0.875rem] leading-[1.6] text-text-muted">{item.text}</p>
+                            </li>
+                        ))}
+                    </ul>
+                </Container>
+            </section>
+
+            <section className="border-t border-border-default py-16 md:py-24">
+                <Container className="grid grid-cols-1 gap-10 md:grid-cols-2">
+                    <div>
+                        <p className="eyebrow">Who it is for</p>
+                        <p className="mt-4 text-[1.25rem] font-semibold leading-[1.4] tracking-[-0.02em] text-text-primary md:text-[1.5rem]">
+                            Small teams, side projects, study groups and anyone who has outgrown a shared
+                            to-do list but not into a ticket system.
                         </p>
                     </div>
-
-                    {/* Why & Philosophy Section */}
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-12 mb-16">
-                        {[
-                            {
-                                title: "Why We're Different",
-                                text: "While other platforms overwhelm you with complexity, we keep things simple  ensuring a seamless experience for teams of all sizes.",
-                            },
-                            {
-                                title: "Our Philosophy",
-                                text: "Productivity tools should enhance your workflow, not disrupt it.  We focus on adding real value without unnecessary features.",
-                            },
-                        ].map((item, index) => (
-                            <div
-                                key={index}
-                                className="border-2 border-amber-400 bg-blue-950/10 p-8 rounded-lg shadow-lg dark:bg-blue-400/10 transition-all duration-300 hover:shadow-2xl hover:bg-blue-950/20 dark:hover:bg-blue-400/20 cursor-pointer"
-                            >
-                                <h3 className="text-2xl font-bold mb-4">
-                                    {item.title}
-                                </h3>
-                                <p>{item.text}</p>
-                            </div>
-                        ))}
+                    <div>
+                        <p className="eyebrow">Who made it</p>
+                        <p className="mt-4 text-[0.95rem] leading-[1.7] text-text-muted">
+                            SYNC is designed and built by{" "}
+                            <a href="https://ybz.vercel.app/" target="_blank" rel="noopener noreferrer" className="link">
+                                Yassine Ben Zriouil
+                            </a>
+                            , in the same black-and-white design system as his other tools: system type, no
+                            decoration, every detail there for a reason.
+                        </p>
                     </div>
+                </Container>
+            </section>
 
-                    {/* Features Section */}
-                    <div className="flex flex-col md:flex-row justify-center items-center gap-8 md:gap-12 mt-4 max-w-4xl mx-auto">
-                        {[
-                            {
-                                icon: "fa-users",
-                                title: "Team Collaboration",
-                                text: "Invite members with one click and collaborate instantly.",
-                            },
-                            {
-                                icon: "fa-list-check",
-                                title: "Task Management",
-                                text: "Create and assign tasks effortlessly track progress.",
-                            },
-                            {
-                                icon: "fa-arrows-up-down-left-right",
-                                title: "Drag & Drop Workflow",
-                                text: "Move tasks seamlessly with our intuitive interface.",
-                            },
-                            {
-                                icon: "fa-lightbulb",
-                                title: "Simplicity First",
-                                text: "An easy-to-use interface with zero learning curve.",
-                            },
-                        ].map((item, index) => (
-                            <div
-                                key={index}
-                                className="flex flex-col items-center border-t-2 border-amber-400 pt-3"
-                            >
-                                <i
-                                    className={`fa-solid ${item.icon} text-xl text-amber-400 mb-2`}
-                                ></i>
-                                <h3 className="text-lg font-semibold">
-                                    {item.title}
-                                </h3>
-                                <p className="text-center">{item.text}</p>
-                            </div>
-                        ))}
-                    </div>
-
-                    {/* CTA Section */}
-                    <div className="mt-16 text-center">
-                        <h3 className="text-2xl font-bold mb-6">
-                            Ready to simplify your project management?
-                        </h3>
-                        <Link to="/register">
-                            <Btn in="Get Started Today" />
-                        </Link>
-                    </div>
-                </div>
-            </Animations>
-        </div>
+            <div className="border-t border-border-default">
+                <CtaBand />
+            </div>
+        </>
     );
 }

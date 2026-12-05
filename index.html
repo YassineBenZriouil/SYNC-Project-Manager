@@ -2,20 +2,47 @@
 <html lang="en">
     <head>
         <meta charset="UTF-8" />
-        <link
-            rel="stylesheet"
-            href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css"
+        <meta
+            name="viewport"
+            content="width=device-width, initial-scale=1, viewport-fit=cover"
         />
-        <link rel="icon" href="./public/sync.svg" type="image/x-icon" />
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-        <link
-            href="https://fonts.googleapis.com/css2?family=Jaro:opsz@6..72&family=Lato:ital,wght@0,100;0,300;0,400;0,700;0,900;1,100;1,300;1,400;1,700;1,900&family=Mitr:wght@200;300;400;500;600;700&family=Noto+Sans+Cuneiform&family=Nunito:ital,wght@0,200..1000;1,200..1000&family=Playwrite+IN:wght@100..400&family=Roboto+Mono:ital,wght@0,100..700;1,100..700&family=Ubuntu:ital,wght@0,300;0,400;0,500;0,700;1,300;1,400;1,500;1,700&display=swap"
-            rel="stylesheet"
+        <meta name="theme-color" content="#000000" />
+        <meta name="color-scheme" content="dark light" />
+        <!-- YBZ theme before first paint: localStorage "theme" (dark | light | auto), dark by default. -->
+        <script>
+            (function () {
+                var h = document.documentElement,
+                    t = null;
+                try {
+                    t = localStorage.getItem("theme");
+                } catch (e) {}
+                t = (t || "dark").toLowerCase();
+                if (t === "auto") {
+                    t =
+                        window.matchMedia &&
+                        matchMedia("(prefers-color-scheme: light)").matches
+                            ? "light"
+                            : "dark";
+                }
+                if (t === "light") h.classList.add("light");
+                h.style.colorScheme = t === "light" ? "light" : "dark";
+                document
+                    .querySelector('meta[name="theme-color"]')
+                    .setAttribute("content", t === "light" ? "#f5f5f7" : "#000000");
+            })();
+        </script>
+        <title>SYNC: projects and tasks, in sync</title>
+        <meta
+            name="description"
+            content="SYNC is a calm project manager for small teams. Create a project, invite people with a code, and move work across a board everyone sees."
         />
-
-        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-        <title>SYNC</title>
+        <meta property="og:title" content="SYNC: projects and tasks, in sync" />
+        <meta
+            property="og:description"
+            content="A calm project manager for small teams. One board, one workflow, everyone in sync."
+        />
+        <meta property="og:type" content="website" />
+        <link rel="icon" href="/sync.svg" type="image/svg+xml" />
     </head>
     <body>
         <div id="root"></div>

@@ -1,17 +1,33 @@
 import { useEffect, useState } from "react";
-import Animations from "../utility/animations";
-import Btn from "../utility/btn";
+import { Link } from "react-router-dom";
 import {
     fetchTotalCollabs,
     fetchTotalProjects,
     fetchTotalTasks,
 } from "../connection/userDB";
-import { Link } from "react-router-dom";
+import { BtnLink } from "../utility/btn";
+import Icon, { type IconName } from "../components/icon";
+import HomeGrid from "../components/homeGrid";
+
+const greeting = () => {
+    const hour = new Date().getHours();
+    if (hour < 5) return "Good evening";
+    if (hour < 12) return "Good morning";
+    if (hour < 18) return "Good afternoon";
+    return "Good evening";
+};
+
+const shortcuts: { to: string; icon: IconName; title: string; text: string }[] = [
+    { to: "/xprojects", icon: "folder", title: "Projects", text: "Every project you created or joined." },
+    { to: "/tasks", icon: "board", title: "Board", text: "Pick up where you left off." },
+    { to: "/xjoinproject", icon: "key", title: "Join with a code", text: "Paste a code a teammate sent you." },
+];
 
 export default function Home() {
     const [totalCollabers, setTotalCollabers] = useState(0);
     const [totalProjects, setTotalProjects] = useState(0);
     const [totalTasks, setTotalTasks] = useState(0);
+    const [loaded, setLoaded] = useState(false);
 
     useEffect(() => {
         const fetchData = async () => {
@@ -23,79 +39,93 @@ export default function Home() {
                 ]);
                 setTotalCollabers(collabs);
                 setTotalProjects(projects);
-                setTotalTasks(tasks); // ✅ Fixed
+                setTotalTasks(tasks);
             } catch (error) {
                 console.error("Error fetching data:", error);
+            } finally {
+                setLoaded(true);
             }
         };
 
         fetchData();
     }, []);
 
-    return (
-        <div className="bg-blue-400 text-blue-950 dark:bg-blue-950 dark:text-blue-400 min-h-screen flex flex-col">
-            <Animations>
-                <div className="flex-grow">
-                    <div className="relative overflow-hidden">
-                        <div className="pt-16 pb-24 px-6 md:px-12 max-w-7xl mx-auto">
-                            <h1 className="text-4xl md:text-5xl font-bold mb-4 text-center">
-                                <i className="fas fa-chart-line mr-3"></i>
-                                Dashboard
-                            </h1>
-                            <p className="text-lg md:text-xl text-center opacity-80">
-                                <i className="fas fa-users mr-2"></i>
-                                Your collaborative workspace at a glance
-                            </p>
-                        </div>
-                    </div>
-                    <div className="px-4 py-8 md:px-12 max-w-7xl mx-auto -mt-8">
-                        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-12">
-                            {[
-                                {
-                                    label: "Total Collaborators",
-                                    icon: "fa-user-friends",
-                                    value: totalCollabers,
-                                },
-                                {
-                                    label: "Total Projects",
-                                    icon: "fa-project-diagram",
-                                    value: totalProjects,
-                                },
-                                {
-                                    label: "Total Tasks",
-                                    icon: "fa-tasks",
-                                    value: totalTasks,
-                                },
-                            ].map((stat, index) => (
-                                <div
-                                    key={index}
-                                    className="bg-blue-300 dark:bg-blue-800 rounded-xl shadow-xl p-6 border-2 border-amber-400"
-                                >
-                                    <h2 className="text-lg font-semibold opacity-70">
-                                        <i
-                                            className={`fas ${stat.icon} mr-2`}
-                                        ></i>
-                                        {stat.label}
-                                    </h2>
-                                    <p className="text-4xl font-bold mt-2">
-                                        {stat.value}
-                                    </p>
-                                </div>
-                            ))}
-                        </div>
+    const stats = [
+        { label: "Projects", value: totalProjects, icon: "folder" as const },
+        { label: "Tasks", value: totalTasks, icon: "list" as const },
+        { label: "Members", value: totalCollabers, icon: "users" as const },
+    ];
 
-                        {/* Quick actions */}
-                        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                            <Link to={`/xaddproject`}>
-                                <Btn in="Create New Project"></Btn>
-                            </Link>
-                            <Link to={`/xjoinproject`}>
-                                <Btn in="Join a project"></Btn>
-                            </Link>
-                        </div>
+    return (
+        <div className="page max-w-[1160px]">
+            {/* Welcome banner. The grid behind it is React Bits ShapeGrid, a
+                documented motion-rule exception (components/reactbits/ShapeGrid.tsx). */}
+            <section className="relative isolate overflow-hidden rounded-card-mobile border border-border-subtle bg-surface-card md:rounded-card">
+                <div className="absolute inset-0 -z-10" aria-hidden="true">
+                    <HomeGrid />
+                </div>
+                <div className="flex flex-col items-start gap-6 p-6 md:flex-row md:min-h-[220px] md:items-end md:justify-between md:p-10">
+                    <div className="pointer-events-none">
+                        <p className="eyebrow">Home</p>
+                        <h1 className="mt-3 text-headline-mobile text-text-primary md:text-[2.5rem] md:leading-[1.1] md:tracking-[-0.045em]">
+                            {greeting()}.
+                        </h1>
+                        <p className="mt-2 max-w-[30rem] text-[0.9rem] leading-[1.5] text-text-muted">
+                            Your workspace at a glance. Start something new or open a board.
+                        </p>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                        <BtnLink to="/xjoinproject" variant="ghost" pair icon="key">
+                            Join with a code
+                        </BtnLink>
+                        <BtnLink to="/xaddproject" icon="plus">
+                            New project
+                        </BtnLink>
                     </div>
                 </div>
-            </Animations>
+            </section>
+
+            <section aria-label="Totals" className="mt-stack-lg grid grid-cols-3 gap-stack-sm md:gap-stack-lg">
+                {stats.map((stat) => (
+                    <div key={stat.label} className="card" aria-live="polite">
+                        <div className="flex items-center justify-between">
+                            <p className="eyebrow truncate">{stat.label}</p>
+                            <span className="hidden text-text-ghost md:inline">
+                                <Icon name={stat.icon} size={14} />
+                            </span>
+                        </div>
+                        {loaded ? (
+                            <p className="mt-4 text-display-mobile tabular-nums text-text-primary md:text-[2rem] md:tracking-[-0.03em]">
+                                {stat.value}
+                            </p>
+                        ) : (
+                            <div className="skeleton mt-4 h-8 w-14" aria-label="Loading" />
+                        )}
+                    </div>
+                ))}
+            </section>
+
+            <section className="mt-stack-2xl">
+                <h2 className="eyebrow mb-stack-md">Shortcuts</h2>
+                <ul className="grid grid-cols-1 gap-stack-lg md:grid-cols-3">
+                    {shortcuts.map((item) => (
+                        <li key={item.to}>
+                            <Link to={item.to} className="card card-interactive group flex items-start gap-4">
+                                <span className="mt-0.5 text-text-muted transition-colors duration-150 group-hover:text-text-primary motion-reduce:transition-none">
+                                    <Icon name={item.icon} size={16} />
+                                </span>
+                                <span className="min-w-0 flex-1">
+                                    <span className="block text-title text-text-primary">{item.title}</span>
+                                    <span className="mt-1 block text-body text-text-muted">{item.text}</span>
+                                </span>
+                                <span className="mt-0.5 text-text-ghost transition-colors duration-150 group-hover:text-text-primary motion-reduce:transition-none">
+                                    <Icon name="arrowRight" size={16} />
+                                </span>
+                            </Link>
+                        </li>
+                    ))}
+                </ul>
+            </section>
         </div>
     );
 }

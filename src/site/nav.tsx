@@ -1,18 +1,66 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import Theme from "../style/themeBtn";
+import ThemeButton from "../style/themeBtn";
 import Brand from "../utility/brand";
+import Icon, { type IconName } from "../components/icon";
 import { fetchFavoriteProjects } from "../connection/projectDB";
 import type { ProjectWithId } from "../types";
+
+/**
+ * Dashboard navigation (YBZ): a fixed 200px sidebar on desktop and a bottom
+ * tab bar with an Account sheet on phones. Both render the same page
+ * registry, so they never disagree.
+ */
+type Page = { name: string; path: string; icon: IconName; match: (path: string) => boolean };
+
+const pages: Page[] = [
+    { name: "Home", path: "/", icon: "home", match: (p) => p === "/" },
+    {
+        name: "Projects",
+        path: "/xprojects",
+        icon: "folder",
+        match: (p) =>
+            p.startsWith("/xprojects") ||
+            p.startsWith("/xaddproject") ||
+            p.startsWith("/xeditproject") ||
+            p.startsWith("/xdeleteproject") ||
+            p.startsWith("/xjoinproject"),
+    },
+    {
+        name: "Tasks",
+        path: "/tasks",
+        icon: "board",
+        match: (p) =>
+            p.startsWith("/tasks") ||
+            p.startsWith("/xtasks") ||
+            p.startsWith("/xaddtask") ||
+            p.startsWith("/xedittask") ||
+            p.startsWith("/xdeletetask") ||
+            p.startsWith("/xtaskinside"),
+    },
+];
+
+const currentEmail = () => localStorage.getItem("loggedInUser") ?? "";
+
+function Avatar({ email }: { email: string }) {
+    return (
+        <span
+            aria-hidden="true"
+            className="flex size-7 flex-none items-center justify-center rounded-pill border border-border-input text-[0.7rem] font-semibold uppercase text-text-primary"
+        >
+            {email.charAt(0) || "?"}
+        </span>
+    );
+}
 
 export default function Nav() {
     const location = useLocation();
     const navigate = useNavigate();
-    const [isOpen, setIsOpen] = useState(true);
-    const [windowWidth, setWindowWidth] = useState(window.innerWidth);
     const [favList, setFavList] = useState<ProjectWithId[]>([]);
-
-    const toggleNav = () => setIsOpen(!isOpen);
+    const [sheetOpen, setSheetOpen] = useState(false);
+    const sheetRef = useRef<HTMLDivElement>(null);
+    const accountBtnRef = useRef<HTMLButtonElement>(null);
+    const email = currentEmail();
 
     const handleLogout = () => {
         localStorage.removeItem("loggedInUser");
@@ -20,323 +68,175 @@ export default function Nav() {
         window.location.reload();
     };
 
-    const handleshowFavo = async () => {
-        try {
-            const result = await fetchFavoriteProjects();
-            setFavList(result);
-            console.log(result);
-        } catch (error) {
-            console.error("Error fetching favorites:", error);
-        }
-    };
-
     useEffect(() => {
-        const handleResize = () => {
-            setWindowWidth(window.innerWidth);
-            if (window.innerWidth < 768) {
-                setIsOpen(false);
+        const handleshowFavo = async () => {
+            try {
+                const result = await fetchFavoriteProjects();
+                setFavList(result);
+            } catch (error) {
+                console.error("Error fetching favorites:", error);
             }
         };
-
         handleshowFavo();
-
-        window.addEventListener("resize", handleResize);
-        handleResize(); // Initial check
-
-        return () => window.removeEventListener("resize", handleResize);
     }, []);
 
-    const navElems = [
-        { name: "home", path: "/", icon: "fa-home" },
-        {
-            name: "Projects",
-            path: "/xprojects",
-            icon: "fa-solid fa-diagram-project",
-        },
-    ];
+    // Close the sheet on navigation.
+    useEffect(() => setSheetOpen(false), [location.pathname]);
+
+    // Sheet: Escape closes, focus moves in, page scroll locks; focus returns on close.
+    useEffect(() => {
+        if (!sheetOpen) return;
+        const onKey = (e: KeyboardEvent) => e.key === "Escape" && setSheetOpen(false);
+        window.addEventListener("keydown", onKey);
+        const previousOverflow = document.body.style.overflow;
+        document.body.style.overflow = "hidden";
+        sheetRef.current?.focus();
+        const trigger = accountBtnRef.current;
+        return () => {
+            window.removeEventListener("keydown", onKey);
+            document.body.style.overflow = previousOverflow;
+            trigger?.focus();
+        };
+    }, [sheetOpen]);
+
+    const favourites = (
+        <div>
+            <p className="px-3 pb-2 text-micro uppercase text-text-ghost">Favourites</p>
+            {favList.length === 0 ? (
+                <p className="px-3 text-caption text-text-muted">Star a project to pin it here.</p>
+            ) : (
+                <ul className="flex flex-col gap-0.5">
+                    {favList.map((project) => {
+                        const path = `/xtasks/${project.id}`;
+                        return (
+                            <li key={project.id}>
+                                <Link
+                                    to={path}
+                                    className="nav-row"
+                                    aria-current={location.pathname === path ? "page" : undefined}
+                                    title={project.projectName}
+                                >
+                                    <Icon name="star" size={14} />
+                                    <span className="truncate">{project.projectName || "Untitled project"}</span>
+                                </Link>
+                            </li>
+                        );
+                    })}
+                </ul>
+            )}
+        </div>
+    );
 
     return (
-        <div className="flex border-r-2 border-amber-400">
-            {/* Sidebar */}
-            <div
-                className={`fixed top-0 left-0 h-full bg-blue-400 text-blue-950 dark:bg-blue-950 dark:text-blue-400 shadow-xl transition-all duration-300 ease-in-out ${
-                    isOpen ? "w-56" : "w-20"
-                }`}
-            >
-                {/* Toggle Button - Only show on desktop */}
-                {windowWidth >= 768 && (
-                    <button
-                        onClick={toggleNav}
-                        className="absolute top-6 right-[-12px] bg-amber-400  text-blue-400 dark:text-blue-950 p-1 rounded shadow-lg hover:scale-110 transition-all duration-200 focus:outline-none z-15 cursor-pointer border border-amber-400"
-                        aria-label={
-                            isOpen ? "Collapse sidebar" : "Expand sidebar"
-                        }
-                    >
-                        <div className="flex items-center justify-center w-6 h-6">
-                            <i
-                                className={`fa-solid ${
-                                    isOpen
-                                        ? "fa-chevron-left"
-                                        : "fa-chevron-right"
-                                } text-sm`}
-                            ></i>
-                        </div>
-                    </button>
-                )}
+        <>
+            {/* Desktop sidebar */}
+            <aside className="fixed inset-y-0 left-0 z-(--ybz-z-sheet) hidden w-sidebar flex-col border-r border-border-default bg-surface-chrome py-8 md:flex">
+                <div className="px-5 pb-8">
+                    <Link to="/" aria-label="SYNC home" className="inline-flex rounded-tab">
+                        <Brand size={18} />
+                    </Link>
+                </div>
 
-                <div className="flex flex-col h-full">
-                    {/* Brand/Logo Section */}
-                    <div className="py-6 px-4 flex items-center justify-center">
-                        {isOpen ? (
-                            <Link to="/" className="w-full flex justify-center">
-                                <Brand />
-                            </Link>
-                        ) : (
-                            <div className="w-10 h-10 flex items-center justify-center">
-                                <i className="fa-solid fa-rotate text-amber-400 text-3xl"></i>
-                            </div>
-                        )}
-                    </div>
-
-                    <div className="mt-2 mb-6 px-4">
-                        {isOpen && (
-                            <div className="h-px bg-blue-300 dark:bg-blue-700 w-full opacity-60"></div>
-                        )}
-                    </div>
-
-                    {/* Navigation Links */}
-                    <nav className="flex-1 px-3">
-                        <ul className="space-y-2">
-                            {navElems.map((item) => {
-                                const isActive =
-                                    location.pathname === item.path ||
-                                    (item.path !== "/" &&
-                                        location.pathname.startsWith(
-                                            item.path
-                                        ));
-
-                                return (
-                                    <li key={item.name}>
-                                        <Link
-                                            to={
-                                                item.path === "home"
-                                                    ? "/"
-                                                    : `${item.path}`
-                                            }
-                                            className={`flex items-center px-4 py-3 rounded-lg transition-all duration-200 group relative
-                                                ${
-                                                    isActive
-                                                        ? "bg-amber-400 text-blue-950"
-                                                        : "hover:bg-amber-400 hover:text-blue-950"
-                                                }`}
-                                        >
-                                            <div
-                                                className={`${
-                                                    isOpen ? "w-6" : "w-full"
-                                                } flex justify-center`}
-                                            >
-                                                <i
-                                                    className={`fa-solid ${
-                                                        item.icon
-                                                    } ${!isOpen && "text-xl"}`}
-                                                ></i>
-                                            </div>
-
-                                            {isOpen && (
-                                                <span className="ml-4 font-medium capitalize tracking-wide">
-                                                    {item.name.toUpperCase()}
-                                                </span>
-                                            )}
-
-                                            {!isOpen && (
-                                                <div
-                                                    className="absolute left-full ml-6 px-3 py-1 bg-blue-400 dark:bg-blue-950 rounded-md 
-                                                            text-blue-950 dark:text-blue-400 font-medium capitalize opacity-0 
-                                                            -translate-x-3 pointer-events-none group-hover:opacity-100 
-                                                            group-hover:translate-x-0 transition-all duration-200 z-50 shadow-md"
-                                                >
-                                                    {item.name}
-                                                </div>
-                                            )}
-                                        </Link>
-                                    </li>
-                                );
-                            })}
-                            <li className="mt-6 mb-2">
-                                <div className="px-4 py-2">
-                                    {isOpen ? (
-                                        <div className="flex items-center ">
-                                            <i className="fa-solid fa-star text-amber-400"></i>
-                                            <span className="ml-3 font-semibold text-sm uppercase tracking-wider">
-                                                Favorites
-                                            </span>
-                                        </div>
-                                    ) : (
-                                        <div className="flex justify-center">
-                                            <i className="fa-solid fa-star text-amber-400 "></i>
-                                        </div>
-                                    )}
-
-                                    {favList.length === 0 &&
-                                        (isOpen ? (
-                                            <p className="text-sm ml-5 mt-5">
-                                                No Favorites yet
-                                            </p>
-                                        ) : (
-                                            <i className="fa-solid fa-x text-amber-400 text-sm ml-2 mt-5"></i>
-                                        ))}
-                                </div>
-                            </li>
-
-                            {favList.length > 0 && (
-                                <>
-                                    <div
-                                        className={
-                                            isOpen ? "pl-3 pr-1" : "px-1"
-                                        }
+                <div className="flex min-h-0 flex-1 flex-col gap-8 overflow-y-auto px-3">
+                    <nav aria-label="Dashboard">
+                        <ul className="flex flex-col gap-0.5">
+                            {pages.map((page) => (
+                                <li key={page.path}>
+                                    <Link
+                                        to={page.path}
+                                        className="nav-row"
+                                        aria-current={page.match(location.pathname) ? "page" : undefined}
                                     >
-                                        <div className="h-px bg-blue-300 dark:bg-blue-700 w-full opacity-40 mb-2"></div>
-                                    </div>
-
-                                    {favList.map((project) => {
-                                        const isActive =
-                                            location.pathname ===
-                                            `/xtasks/${project.id}`;
-
-                                        return (
-                                            <li key={project.id}>
-                                                <Link
-                                                    to={`/xtasks/${project.id}`}
-                                                    className={`flex items-center px-4 py-2.5 rounded-lg transition-all duration-200 group relative
-                            ${
-                                isActive
-                                    ? "bg-amber-400 text-blue-950 shadow-md"
-                                    : "hover:bg-blue-300/30 dark:hover:bg-blue-800/30 hover:text-amber-400"
-                            }`}
-                                                >
-                                                    <div
-                                                        className={`${
-                                                            isOpen
-                                                                ? "w-6"
-                                                                : "w-full"
-                                                        } flex justify-center`}
-                                                    >
-                                                        <i
-                                                            className={`${
-                                                                isActive
-                                                                    ? "fa-solid"
-                                                                    : "fa-regular"
-                                                            } fa-star ${
-                                                                isActive
-                                                                    ? "text-blue-950"
-                                                                    : "text-amber-400"
-                                                            } ${
-                                                                !isOpen &&
-                                                                "text-xl"
-                                                            }`}
-                                                        ></i>
-                                                    </div>
-
-                                                    {isOpen && (
-                                                        <span className="ml-3 font-medium tracking-wide text-sm truncate max-w-32">
-                                                            {
-                                                                project.projectName
-                                                            }
-                                                        </span>
-                                                    )}
-
-                                                    {!isOpen && (
-                                                        <div
-                                                            className="absolute left-full ml-6 px-3 py-1 bg-blue-400 dark:bg-blue-950 rounded-md 
-                                    text-blue-950 dark:text-blue-400 font-medium capitalize opacity-0 
-                                    -translate-x-3 pointer-events-none group-hover:opacity-100 
-                                    group-hover:translate-x-0 transition-all duration-200 z-50 shadow-md whitespace-nowrap"
-                                                        >
-                                                            {
-                                                                project.projectName
-                                                            }
-                                                        </div>
-                                                    )}
-                                                </Link>
-                                            </li>
-                                        );
-                                    })}
-                                </>
-                            )}
+                                        <Icon name={page.icon} size={14} />
+                                        <span className="truncate">{page.name}</span>
+                                    </Link>
+                                </li>
+                            ))}
                         </ul>
                     </nav>
+                    {favourites}
+                </div>
 
-                    {/* Bottom section with Logout and Theme toggle */}
-                    <div className="mt-auto">
-                        {/* Logout Button */}
-                        <div className="p-4 border-t border-blue-300 dark:border-blue-700">
-                            <button
-                                onClick={handleLogout}
-                                className={`group flex items-center rounded-lg transition-colors duration-200 
-                                    bg-red-500 text-white hover:bg-red-600  cursor-pointer
-                                    ${
-                                        isOpen
-                                            ? "w-full px-4 py-2"
-                                            : "mx-auto p-2"
-                                    }`}
-                            >
-                                <div
-                                    className={`${
-                                        isOpen ? "w-6" : "w-full"
-                                    } flex justify-center `}
-                                >
-                                    <i
-                                        className={`fa-solid fa-sign-out-alt ${
-                                            !isOpen && "text-xl"
-                                        }`}
-                                    ></i>
-                                </div>
+                <div className="mt-auto flex flex-col gap-0.5 border-t border-border-default px-3 pt-4">
+                    <div className="flex items-center gap-2.5 px-3 pb-3" title={email}>
+                        <Avatar email={email} />
+                        <span className="min-w-0 truncate text-caption text-text-muted">{email || "Signed in"}</span>
+                    </div>
+                    <ThemeButton variant="row" />
+                    <button type="button" className="nav-row" onClick={handleLogout}>
+                        <Icon name="logout" size={14} />
+                        <span>Log out</span>
+                    </button>
+                </div>
+            </aside>
 
-                                {isOpen && (
-                                    <span className="ml-3 font-medium cursor-pointer">
-                                        Logout
-                                    </span>
-                                )}
+            {/* Phone tab bar */}
+            <nav
+                aria-label="Dashboard"
+                className="fixed inset-x-0 bottom-0 z-(--ybz-z-tab-bar) flex border-t border-border-default bg-surface-chrome pb-[env(safe-area-inset-bottom)] md:hidden"
+            >
+                {pages.map((page) => {
+                    const active = page.match(location.pathname);
+                    return (
+                        <Link
+                            key={page.path}
+                            to={page.path}
+                            aria-current={active ? "page" : undefined}
+                            className={`flex min-h-tab-bar flex-1 flex-col items-center justify-center gap-[3px] active:bg-state-hover ${
+                                active ? "text-text-primary" : "text-text-ghost"
+                            }`}
+                        >
+                            <Icon name={page.icon} size={18} />
+                            <span className="max-w-tab-bar-label truncate text-tab-bar">{page.name}</span>
+                        </Link>
+                    );
+                })}
+                <button
+                    ref={accountBtnRef}
+                    type="button"
+                    aria-haspopup="dialog"
+                    aria-expanded={sheetOpen}
+                    aria-controls="account-sheet"
+                    onClick={() => setSheetOpen(true)}
+                    className={`flex min-h-tab-bar flex-1 flex-col items-center justify-center gap-[3px] active:bg-state-hover ${
+                        sheetOpen ? "text-text-primary" : "text-text-ghost"
+                    }`}
+                >
+                    <Icon name="user" size={18} />
+                    <span className="text-tab-bar">Account</span>
+                </button>
+            </nav>
 
-                                {!isOpen && (
-                                    <div
-                                        onClick={handleLogout}
-                                        className="absolute left-full ml-6 px-3 py-1 bg-red-500 text-white rounded-md font-medium capitalize opacity-0 -translate-x-3 pointer-events-none group-hover:opacity-100 group-hover:translate-x-0 transition-all duration-200  shadow-md "
-                                    >
-                                        Logout
-                                    </div>
-                                )}
-                            </button>
+            {/* Phone account sheet */}
+            {sheetOpen && (
+                <div className="fixed inset-0 z-(--ybz-z-sheet) md:hidden">
+                    <div className="absolute inset-0 bg-scrim" onClick={() => setSheetOpen(false)} aria-hidden="true" />
+                    <div
+                        id="account-sheet"
+                        ref={sheetRef}
+                        tabIndex={-1}
+                        role="dialog"
+                        aria-modal="true"
+                        aria-label="Account"
+                        className="absolute inset-x-0 bottom-0 flex max-h-[80dvh] flex-col overflow-y-auto rounded-t-card border-t border-border-default bg-surface-chrome px-3 pt-2 outline-none"
+                        style={{ paddingBottom: "calc(var(--ybz-size-tab-bar) + env(safe-area-inset-bottom) + 12px)" }}
+                    >
+                        <span className="mx-auto mb-4 h-[5px] w-9 rounded-pill bg-border-input" aria-hidden="true" />
+                        <div className="flex items-center gap-3 px-3 pb-4">
+                            <Avatar email={email} />
+                            <span className="min-w-0 truncate text-[0.9rem] text-text-secondary">{email || "Signed in"}</span>
                         </div>
-
-                        {/* Theme Toggle */}
-                        <div className="p-4 border-t border-blue-300 dark:border-blue-700">
-                            <div
-                                className={`flex ${
-                                    isOpen
-                                        ? "justify-between items-center"
-                                        : "justify-center"
-                                }`}
-                            >
-                                {isOpen && (
-                                    <span className=" font-medium">Theme</span>
-                                )}
-                                <Theme />
-                            </div>
-                        </div>
+                        <div className="divider mb-4" />
+                        {favourites}
+                        <div className="divider my-4" />
+                        <ThemeButton variant="row" />
+                        <button type="button" className="nav-row min-h-touch-target" onClick={handleLogout}>
+                            <Icon name="logout" size={14} />
+                            <span>Log out</span>
+                        </button>
                     </div>
                 </div>
-            </div>
-
-            {/* Main Content (Pushes content when sidebar expands) */}
-            <div
-                className={`flex-1 transition-all duration-300 ${
-                    isOpen ? "ml-56" : "ml-20"
-                }`}
-            >
-                {/* Your page content goes here */}
-                <div className="pl-0">{/* Content container */}</div>
-            </div>
-        </div>
+            )}
+        </>
     );
 }

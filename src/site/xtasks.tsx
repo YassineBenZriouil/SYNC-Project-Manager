@@ -1,21 +1,23 @@
-import { useEffect, useState, type CSSProperties } from "react";
+import { useEffect, useState } from "react";
 import {
     DragDropContext,
     Droppable,
     Draggable,
     type DropResult,
 } from "@hello-pangea/dnd";
-import Animations from "../utility/animations";
 import {
     fetchProjectTasks,
     searchtaskByQuery,
     changetaskstate,
 } from "../connection/tasksDB";
-import { fetchProjectWorkFlow } from "../connection/projectDB";
-import { Link, useParams } from "react-router-dom";
-import Btn from "../utility/btn";
+import { fetchProjectWorkFlow, fetchprojectById } from "../connection/projectDB";
+import { useParams } from "react-router-dom";
+import { BtnLink } from "../utility/btn";
 import XTaskCard from "./tasks/xtaskcard";
 import Loading from "../utility/loading";
+import Icon from "../components/icon";
+import PageHeader from "./ui/pageHeader";
+import { LAST_BOARD_KEY } from "./tasksIndex";
 import type { TaskWithId } from "../types";
 
 export default function MyTasks() {
@@ -25,6 +27,26 @@ export default function MyTasks() {
     const [searchQuery, setSearchQuery] = useState("");
     const [workflow, setWorkflow] = useState<string[]>([]);
     const [initialized, setInitialized] = useState(false);
+    const [projectName, setProjectName] = useState("");
+
+    // Remember this board for the Tasks entry in the navigation.
+    useEffect(() => {
+        if (projectId) localStorage.setItem(LAST_BOARD_KEY, projectId);
+    }, [projectId]);
+
+    // The board's title (display only).
+    useEffect(() => {
+        if (!projectId) return;
+        let cancelled = false;
+        fetchprojectById(projectId)
+            .then((project) => {
+                if (!cancelled && project) setProjectName(project.projectName);
+            })
+            .catch((error) => console.error("Error fetching project name:", error));
+        return () => {
+            cancelled = true;
+        };
+    }, [projectId]);
 
     // Initial load: workflow and tasks
     useEffect(() => {
@@ -57,7 +79,6 @@ export default function MyTasks() {
                     const userTasks = await fetchProjectTasks(projectId);
                     setTasks(userTasks);
                 } else {
-                    // Now passing projectId to searchtaskByQuery so filtering happens in Firestore
                     const searchedTasks = await searchtaskByQuery(searchQuery);
                     setTasks(searchedTasks);
                 }
@@ -70,10 +91,6 @@ export default function MyTasks() {
         const timeoutId = setTimeout(performSearch, 300);
         return () => clearTimeout(timeoutId);
     }, [searchQuery, initialized, projectId]);
-
-    const handleSearch = (query: string) => {
-        setSearchQuery(query);
-    };
 
     const onDragEnd = async (result: DropResult) => {
         const { destination, source, draggableId } = result;
@@ -105,123 +122,103 @@ export default function MyTasks() {
 
     const getTasksByState = (state: string) =>
         tasks.filter((task) => task.state === state);
-    const getColumnStyle = (index: number): CSSProperties => ({
-        borderLeft: `4px solid rgba(251, 191, 36, ${0.7 + index * 0.1})`,
-        minHeight: "250px",
-    });
-    const getTaskCount = (state: string) => getTasksByState(state).length;
 
     return (
-        <div className="min-h-screen w-full flex justify-center bg-blue-400 dark:bg-blue-950 text-blue-950 dark:text-blue-400 p-3">
-            <Animations>
-                <div className="border border-amber-400 rounded-lg shadow-lg p-6 w-full max-w-6xl mx-auto space-y-5 relative">
-                    <div className="flex items-center justify-between mb-6 border-b border-amber-400 pb-4">
-                        <h1 className="text-3xl font-bold tracking-tight">
-                            MY TASKS
-                        </h1>
-                        <Link
-                            to={`/xaddtask/${projectId}`}
-                            className="inline-block"
-                        >
-                            <Btn in="New Task" />
-                        </Link>
-                    </div>
-                    <div className="mb-8 w-full">
-                        <div className="relative w-full">
-                            <div className="absolute left-3 top-1/2 transform -translate-y-1/2 text-blue-400 dark:text-blue-950">
-                                <i className="fa-solid fa-magnifying-glass"></i>
-                            </div>
-                            <input
-                                value={searchQuery}
-                                onChange={(e) => handleSearch(e.target.value)}
-                                placeholder="Search Tasks By Name or Description ..."
-                                type="text"
-                                className="w-full p-3 pl-10 bg-blue-950 dark:bg-blue-400 text-blue-400 dark:text-blue-950 rounded border border-amber-400 focus:ring-2 focus:ring-amber-400 focus:outline-none"
-                            />
-                        </div>
-                    </div>
-                    <div className="mt-8 w-full">
-                        {loading ? (
-                            <div className="flex justify-center items-center text-amber-400 h-64">
-                                <Loading />
-                            </div>
-                        ) : (
-                            <DragDropContext onDragEnd={onDragEnd}>
-                                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-                                    {workflow.map((state, index) => (
-                                        <Droppable
-                                            key={state}
-                                            droppableId={state}
-                                        >
-                                            {(provided, snapshot) => (
+        <div className="page">
+            <PageHeader
+                back={{ to: "/xprojects", label: "Projects" }}
+                title={projectName || "Board"}
+                meta={
+                    loading
+                        ? "Loading board"
+                        : `${tasks.length} ${tasks.length === 1 ? "task" : "tasks"} · Drag a card to move it`
+                }
+                actions={
+                    <BtnLink to={`/xaddtask/${projectId}`} icon="plus">
+                        New task
+                    </BtnLink>
+                }
+            />
+
+            <div className="relative mb-stack-xl md:max-w-panel-wide">
+                <label htmlFor="task-search" className="sr-only">
+                    Search tasks
+                </label>
+                <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-text-ghost">
+                    <Icon name="search" size={16} />
+                </span>
+                <input
+                    id="task-search"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="Search by name or description"
+                    type="search"
+                    className="field field-search"
+                />
+            </div>
+
+            {loading ? (
+                <Loading label="Loading board" />
+            ) : workflow.length === 0 ? (
+                <p className="text-body text-text-muted">This project has no workflow states yet.</p>
+            ) : (
+                <DragDropContext onDragEnd={onDragEnd}>
+                    <div className="-mx-panel-x-mobile overflow-x-auto px-panel-x-mobile pb-4 md:-mx-panel-x md:px-panel-x">
+                        <div className="grid grid-cols-1 gap-3 md:auto-cols-[minmax(260px,1fr)] md:grid-flow-col md:grid-cols-none">
+                            {workflow.map((state) => {
+                                const columnTasks = getTasksByState(state);
+                                return (
+                                    <Droppable key={state} droppableId={state}>
+                                        {(provided, snapshot) => (
+                                            <section
+                                                aria-label={state}
+                                                className={`flex min-h-[200px] flex-col rounded-card-mobile border p-2.5 transition-colors duration-200 motion-reduce:transition-none md:min-h-[420px] md:rounded-card ${
+                                                    snapshot.isDraggingOver
+                                                        ? "border-border-input bg-state-hover"
+                                                        : "border-border-subtle bg-bg-page"
+                                                }`}
+                                            >
+                                                <header className="flex items-center justify-between px-1.5 pb-2.5 pt-1">
+                                                    <h2 className="text-micro uppercase text-text-muted">{state}</h2>
+                                                    <span className="text-caption tabular-nums text-text-muted">
+                                                        {columnTasks.length}
+                                                    </span>
+                                                </header>
                                                 <div
                                                     ref={provided.innerRef}
                                                     {...provided.droppableProps}
-                                                    className={`p-4 bg-blue-950 dark:bg-blue-400 rounded-lg shadow-md transition-all ${
-                                                        snapshot.isDraggingOver
-                                                            ? "ring-2 ring-amber-400"
-                                                            : ""
-                                                    }`}
-                                                    style={getColumnStyle(index)}
+                                                    className="flex flex-1 flex-col"
                                                 >
-                                                    <div className="flex items-center justify-between mb-4">
-                                                        <h2 className="text-2xl text-blue-400 dark:text-blue-950  font-bold">
-                                                            {state}
-                                                        </h2>
-                                                        <span className="bg-amber-400 text-blue-950 text-xs font-bold px-2 py-1 rounded-full">
-                                                            {getTaskCount(
-                                                                state
+                                                    {columnTasks.map((task, index) => (
+                                                        <Draggable key={task.id} draggableId={task.id} index={index}>
+                                                            {(dragProvided, dragSnapshot) => (
+                                                                <div
+                                                                    ref={dragProvided.innerRef}
+                                                                    {...dragProvided.draggableProps}
+                                                                    {...dragProvided.dragHandleProps}
+                                                                    className="pb-2 outline-none [&:focus-visible>article]:outline-2 [&:focus-visible>article]:outline-offset-2 [&:focus-visible>article]:outline-focus-ring"
+                                                                >
+                                                                    <XTaskCard task={task} dragging={dragSnapshot.isDragging} />
+                                                                </div>
                                                             )}
-                                                        </span>
-                                                    </div>
-                                                    <div className="space-y-3">
-                                                        {getTasksByState(
-                                                            state
-                                                        ).map((task, index) => (
-                                                            <Draggable
-                                                                key={task.id}
-                                                                draggableId={
-                                                                    task.id
-                                                                }
-                                                                index={index}
-                                                            >
-                                                                {(
-                                                                    provided,
-                                                                    snapshot
-                                                                ) => (
-                                                                    <div
-                                                                        ref={
-                                                                            provided.innerRef
-                                                                        }
-                                                                        {...provided.draggableProps}
-                                                                        {...provided.dragHandleProps}
-                                                                        className={` pt-3 rounded-lg transition-transform shadow-2xl ${
-                                                                            snapshot.isDragging
-                                                                                ? "transform scale-105 shadow-lg"
-                                                                                : ""
-                                                                        }`}
-                                                                    >
-                                                                        <XTaskCard
-                                                                            task={
-                                                                                task
-                                                                            }
-                                                                        />
-                                                                    </div>
-                                                                )}
-                                                            </Draggable>
-                                                        ))}
-                                                        {provided.placeholder}
-                                                    </div>
+                                                        </Draggable>
+                                                    ))}
+                                                    {provided.placeholder}
+                                                    {columnTasks.length === 0 && !snapshot.isDraggingOver && (
+                                                        <p className="flex flex-1 items-start justify-center rounded-control border border-dashed border-border-input px-3 py-6 text-center text-caption text-text-muted">
+                                                            Drop a task here
+                                                        </p>
+                                                    )}
                                                 </div>
-                                            )}
-                                        </Droppable>
-                                    ))}
-                                </div>
-                            </DragDropContext>
-                        )}
+                                            </section>
+                                        )}
+                                    </Droppable>
+                                );
+                            })}
+                        </div>
                     </div>
-                </div>
-            </Animations>
+                </DragDropContext>
+            )}
         </div>
     );
 }

@@ -1,14 +1,24 @@
 import { useState, useEffect } from "react";
-import { useNavigate, useParams } from "react-router-dom"; // Use useNavigate here
+import { useNavigate, useParams } from "react-router-dom";
 import { fetchtaskById } from "../../connection/tasksDB";
 import { customToast } from "../../utility/toast";
 import Loading from "../../utility/loading";
-import Animations from "../../utility/animations";
+import { BtnLink } from "../../utility/btn";
+import Icon from "../../components/icon";
+import PageHeader from "../ui/pageHeader";
+import EmptyState from "../ui/emptyState";
 import type { Task } from "../../types";
+
+const formatDue = (due: string) => {
+    const date = new Date(`${due}T00:00:00`);
+    return Number.isNaN(date.getTime())
+        ? due
+        : date.toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "long", year: "numeric" });
+};
 
 export default function Xtaskinside() {
     const { taskId = "" } = useParams();
-    const navigate = useNavigate(); // Initialize the navigate function
+    const navigate = useNavigate();
     const [taskData, setTaskData] = useState<Task | null>(null);
     const [loading, setLoading] = useState(true);
 
@@ -23,7 +33,7 @@ export default function Xtaskinside() {
                 }
             } catch (error) {
                 console.error("Error fetching task:", error);
-                customToast("Error loading task data", "error");
+                customToast("Couldn't load the task", "error");
             } finally {
                 setLoading(false);
             }
@@ -32,69 +42,105 @@ export default function Xtaskinside() {
         fetchTaskData();
     }, [taskId]);
 
-    const handleCancel = () => {
-        navigate(-1); // Use the navigate function to go back
-    };
+    const back = { onClick: () => navigate(-1), label: "Back" };
+
+    if (loading) {
+        return (
+            <div className="page">
+                <Loading label="Loading task" />
+            </div>
+        );
+    }
+
+    if (!taskData) {
+        return (
+            <div className="page md:max-w-panel-wide">
+                <PageHeader back={back} title="Task" />
+                <EmptyState icon="alert" title="Task not found" text="It may have been deleted, or the link is wrong." />
+            </div>
+        );
+    }
+
+    const steps = (taskData.steps ?? []).filter((s) => s.trim() !== "");
 
     return (
-        <div className="min-h-screen w-full flex items-center justify-center bg-blue-400 text-blue-950 dark:bg-blue-950 dark:text-blue-400 p-5">
-            <Animations>
-                <div className="rounded-lg shadow-lg p-5 w-full space-y-6 border border-amber-400">
-                    <h1 className="text-3xl font-bold text-center">
-                        Task Details
-                    </h1>
-                    {loading ? (
-                        <Loading />
-                    ) : taskData ? (
-                        <div className="space-y-4">
-                            <div className="border-b border-amber-400 pb-2">
-                                <strong>Due Date:</strong> {taskData.dueDate}
+        <div className="page">
+            <div className="md:max-w-panel-wide">
+                <PageHeader
+                    back={back}
+                    title={taskData.taskName || "Untitled task"}
+                    meta={
+                        <span className="inline-flex flex-wrap items-center gap-2">
+                            <span className="chip !text-text-primary">{taskData.state}</span>
+                            {taskData.dueDate && (
+                                <span className="inline-flex items-center gap-1.5">
+                                    <Icon name="calendar" size={14} />
+                                    Due {formatDue(taskData.dueDate)}
+                                </span>
+                            )}
+                        </span>
+                    }
+                    actions={
+                        <>
+                            <BtnLink to={`/xdeletetask/${taskId}`} variant="plain" iconOnly icon="trash" label="Delete task" />
+                            <BtnLink to={`/xedittask/${taskId}`} variant="ghost" pair icon="pencil">
+                                Edit
+                            </BtnLink>
+                        </>
+                    }
+                />
+
+                <section className="card flex flex-col gap-5" aria-label="Task details">
+                    <div>
+                        <h2 className="label !mb-2">Description</h2>
+                        <p className="whitespace-pre-line text-[0.9rem] leading-[1.6] text-text-secondary">
+                            {taskData.description || "No description."}
+                        </p>
+                    </div>
+                    <div className="divider" />
+                    <div>
+                        <h2 className="label !mb-2">Details</h2>
+                        <p className="whitespace-pre-line text-[0.9rem] leading-[1.6] text-text-secondary">
+                            {taskData.details || "No details."}
+                        </p>
+                    </div>
+                    {taskData.EditedBy && (
+                        <>
+                            <div className="divider" />
+                            <div className="flex items-center justify-between gap-4">
+                                <span className="text-body text-text-muted">Last moved by</span>
+                                <span className="truncate text-value text-text-secondary">{taskData.EditedBy}</span>
                             </div>
-                            <div className="border-b border-amber-400 pb-2">
-                                <strong>Task Name:</strong> {taskData.taskName}
-                            </div>
-                            <div className="border-b border-amber-400 pb-2">
-                                <strong>Description:</strong>{" "}
-                                {taskData.description}
-                            </div>
-                            <div className="border-b border-amber-400 pb-2">
-                                <strong>Details:</strong> {taskData.details}
-                            </div>
-                            <div className="border-b border-amber-400 pb-2">
-                                <strong>State:</strong> {taskData.state}
-                            </div>
-                            <div className="border-b border-amber-400 pb-2">
-                                <strong>Steps:</strong>
-                                <ul className="mt-2 space-y-2 pl-6 list-disc">
-                                    {taskData.steps &&
-                                    taskData.steps.length > 0 ? (
-                                        taskData.steps.map((step, index) => (
-                                            <li
-                                                key={index}
-                                                className="bg-blue-700 text-blue-400 p-2 rounded-md"
-                                            >
-                                                Step {index + 1}: {step}
-                                            </li>
-                                        ))
-                                    ) : (
-                                        <li className="text-gray-500">
-                                            No steps available
-                                        </li>
-                                    )}
-                                </ul>
-                            </div>
-                        </div>
-                    ) : (
-                        <p className="text-center">No task data available.</p>
+                        </>
                     )}
-                    <button
-                        onClick={handleCancel}
-                        className="flex-1 bg-gray-300 hover:bg-gray-400 text-gray-800 dark:bg-gray-700 dark:hover:bg-gray-600 dark:text-white font-semibold py-3 px-4 rounded-lg focus:outline-none focus:ring-2 focus:ring-gray-400 transition-all duration-200 cursor-pointer"
-                    >
-                        Go back
-                    </button>
-                </div>
-            </Animations>
+                </section>
+
+                <section className="card mt-stack-lg" aria-labelledby="steps-title">
+                    <div className="mb-4 flex items-center justify-between">
+                        <h2 id="steps-title" className="label !mb-0">
+                            Steps
+                        </h2>
+                        <span className="text-caption tabular-nums text-text-muted">{steps.length}</span>
+                    </div>
+                    {steps.length > 0 ? (
+                        <ol className="flex flex-col">
+                            {steps.map((step, index) => (
+                                <li
+                                    key={index}
+                                    className="flex gap-3 border-t border-border-subtle py-3 first:border-t-0 first:pt-0 last:pb-0"
+                                >
+                                    <span className="w-5 flex-none text-right text-caption tabular-nums leading-[1.6] text-text-muted">
+                                        {index + 1}
+                                    </span>
+                                    <span className="text-[0.9rem] leading-[1.5] text-text-secondary">{step}</span>
+                                </li>
+                            ))}
+                        </ol>
+                    ) : (
+                        <p className="text-body text-text-muted">No steps.</p>
+                    )}
+                </section>
+            </div>
         </div>
     );
 }

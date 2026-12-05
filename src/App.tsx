@@ -1,14 +1,17 @@
 import { useState, useEffect } from "react";
-import { ToastContainer } from "react-toastify";
-import "./style/index.css";
-import useTheme from "./style/useTheme";
+import { ToastContainer, cssTransition } from "react-toastify";
 import LandingLayout from "./layouts/landingLayout";
 import DashboardLayout from "./layouts/dashboardLayout";
+import "./style/useTheme"; // initialises the one shared theme store
+
+// YBZ: toasts appear instantly and leave with a short fade (no slide).
+const instantToast = cssTransition({
+    enter: "ybz-toast-in",
+    exit: "ybz-toast-out",
+    collapseDuration: 150,
+});
 
 export default function App() {
-    // Applies the stored theme to <html data-theme> on load. Each ThemeButton
-    // manages its own copy of the theme state through the same hook.
-    useTheme();
     const [loggedIn, setLoggedIn] = useState(
         !!localStorage.getItem("loggedInUser")
     );
@@ -23,13 +26,17 @@ export default function App() {
     }, []);
 
     return (
-        <div className="h-screen overflow-y-scroll custom-scrollbar">
-            <ToastContainer />
-            {loggedIn ? (
-                <DashboardLayout />
-            ) : (
-                <LandingLayout />
-            )}
-        </div>
+        <>
+            <ToastContainer
+                position="bottom-center"
+                transition={instantToast}
+                hideProgressBar
+                autoClose={3500}
+                newestOnTop
+                closeOnClick
+                pauseOnFocusLoss={false}
+            />
+            {loggedIn ? <DashboardLayout /> : <LandingLayout />}
+        </>
     );
 }

@@ -1,79 +1,77 @@
 import { Link } from "react-router-dom";
 import type { Timestamp } from "firebase/firestore";
+import { BtnLink } from "../../utility/btn";
+import Icon from "../../components/icon";
 import type { TaskWithId } from "../../types";
 
 type XTaskCardProps = {
     task: TaskWithId;
+    dragging?: boolean;
 };
 
-export default function XTaskCard({ task }: XTaskCardProps) {
+const formatDue = (due: string) => {
+    if (!due) return null;
+    const date = new Date(`${due}T00:00:00`);
+    if (Number.isNaN(date.getTime())) return due;
+    return date.toLocaleDateString(undefined, { day: "numeric", month: "short" });
+};
+
+export default function XTaskCard({ task, dragging = false }: XTaskCardProps) {
     if (!task) return null;
 
     const formatDate = (timestamp?: Timestamp) => {
-        if (!timestamp || !timestamp.seconds) return "No date available";
-        return new Date(timestamp.seconds * 1000).toLocaleDateString();
+        if (!timestamp || !timestamp.seconds) return null;
+        return new Date(timestamp.seconds * 1000).toLocaleDateString(undefined, {
+            day: "numeric",
+            month: "short",
+        });
     };
 
+    const due = formatDue(task.dueDate);
+    const created = formatDate(task.createdAt);
+    const steps = task.steps?.filter((s) => s.trim() !== "").length ?? 0;
+    const name = task.taskName || "Untitled task";
+
     return (
-        <div className="mb-4">
-            <div className="bg-blue-950 dark:bg-blue-400 text-blue-400 dark:text-blue-950 p-6 rounded-xl shadow-md hover:shadow-lg transition-all duration-200 border">
-                <h3
-                    className="text-xl font-bold mb-4 truncate"
-                    style={{
-                        display: "-webkit-box",
-                        WebkitLineClamp: 1, // Limit task name to 1 line
-                        WebkitBoxOrient: "vertical",
-                        overflow: "hidden",
-                        textOverflow: "ellipsis",
-                    }}
-                >
-                    {task.taskName ? task.taskName : "Untitled Task"}
-                </h3>
+        <article
+            className={`group rounded-control border bg-surface-card p-3.5 ${
+                dragging ? "is-dragging border-text-primary" : "border-border-subtle hover:border-border-input"
+            }`}
+        >
+            <h3 className="text-[0.875rem] font-semibold leading-[1.35] tracking-ui text-text-primary">
+                <Link to={`/xtaskinside/${task.id}`} className="line-clamp-2 rounded-chip hover:underline hover:decoration-border-input hover:underline-offset-4">
+                    {name}
+                </Link>
+            </h3>
 
-                <div className="space-y-2">
-                    <p
-                        className="text-sm truncate"
-                        style={{
-                            display: "-webkit-box",
-                            WebkitLineClamp: 2, // Limit description to 2 lines
-                            WebkitBoxOrient: "vertical",
-                            overflow: "hidden",
-                            textOverflow: "ellipsis",
-                        }}
-                    >
-                        {task.description || "No description available"}
-                    </p>
+            {task.description && (
+                <p className="mt-1.5 line-clamp-2 text-caption text-text-muted">{task.description}</p>
+            )}
 
-                    <p className="text-sm">
-                        <span className="font-semibold">Created:</span>{" "}
-                        {formatDate(task.createdAt)}
-                    </p>
-
-                    <p className="text-sm">
-                        <span className="font-semibold">Last Edited By:</span>{" "}
-                        {task.EditedBy || "No editor available"}
-                    </p>
-                </div>
-
-                <div className="flex gap-3 mt-5">
-                    <Link
-                        to={`/xedittask/${task.id}`}
-                        className="flex items-center gap-2 bg-yellow-500 hover:bg-yellow-600 text-white px-4 py-2 rounded-lg transition-all"
-                    >
-                        <i className="fa-solid fa-pen"></i>
-                    </Link>
-                    <Link to={`/xdeletetask/${task.id}`}>
-                        <button className="bg-red-600 hover:bg-red-800 text-white font-semibold py-2 px-4 rounded-lg focus:outline-none focus:ring-2 focus:ring-red-500 transition-all duration-200 cursor-pointer">
-                            <i className="fa-solid fa-trash"></i>
-                        </button>
-                    </Link>
-                    <Link to={`/xtaskinside/${task.id}`}>
-                        <button className="bg-blue-600 hover:bg-blue-800 text-white font-semibold py-2 px-4 rounded-lg focus:outline-none focus:ring-2 focus:ring-red-500 transition-all duration-200 cursor-pointer">
-                            <i className="fa-solid fa-eye"></i>
-                        </button>
-                    </Link>
-                </div>
+            <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-[0.7rem] text-text-muted">
+                {due && (
+                    <span className="inline-flex items-center gap-1">
+                        <Icon name="calendar" size={12} />
+                        {due}
+                    </span>
+                )}
+                {steps > 0 && (
+                    <span className="inline-flex items-center gap-1">
+                        <Icon name="list" size={12} />
+                        {steps} {steps === 1 ? "step" : "steps"}
+                    </span>
+                )}
+                {!due && created && <span>Created {created}</span>}
             </div>
-        </div>
+
+            <div className="mt-3 flex items-center gap-1 border-t border-border-subtle pt-2.5">
+                <span className="mr-auto min-w-0 truncate text-[0.7rem] text-text-muted" title={task.EditedBy ?? undefined}>
+                    {task.EditedBy ? `Moved by ${task.EditedBy}` : "Not moved yet"}
+                </span>
+                <BtnLink to={`/xtaskinside/${task.id}`} variant="plain" iconOnly icon="eye" label={`View ${name}`} className="!size-7 max-md:!size-9" />
+                <BtnLink to={`/xedittask/${task.id}`} variant="plain" iconOnly icon="pencil" label={`Edit ${name}`} className="!size-7 max-md:!size-9" />
+                <BtnLink to={`/xdeletetask/${task.id}`} variant="plain" iconOnly icon="trash" label={`Delete ${name}`} className="!size-7 max-md:!size-9" />
+            </div>
+        </article>
     );
 }

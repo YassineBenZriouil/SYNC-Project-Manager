@@ -1,71 +1,103 @@
-import IMG from "../assets/SS.png";
-import Btn from "../utility/btn";
-import Animation from "../utility/animations";
-import TypingEffect from "../utility/typeWriter";
-import { Link } from "react-router-dom";
+import { BtnLink } from "../utility/btn";
+import HeroThreads from "../components/heroThreads";
+import BoardPreview from "./boardPreview";
+import { Container, CtaBand, FeatureGrid, SectionHeading } from "./sections";
+
+const steps = [
+    {
+        n: "01",
+        title: "Create a project",
+        text: "Name it, describe it and pick the workflow states your team uses, in the order work moves.",
+    },
+    {
+        n: "02",
+        title: "Share the code",
+        text: "Every project has a code. Send it to a teammate; they paste it once and they are in.",
+    },
+    {
+        n: "03",
+        title: "Move the work",
+        text: "Add tasks, then drag them from state to state. Everyone sees the same board.",
+    },
+];
 
 export default function Home() {
     return (
-        <div className=" bg-blue-400 text-blue-950 dark:bg-blue-950 dark:text-blue-400">
-            <Animation>
-                <div className="h-screen flex flex-col items-center justify-center px-6 py-12">
-                    <div className="container mx-auto flex flex-col md:flex-row items-center justify-between gap-12 mb-16">
-                        <div className="text-center md:text-left md:max-w-md lg:max-w-lg flex flex-col">
-                            <div className="flex items-center mb-3">
-                                <span className="bg-amber-400 h-1 w-16 rounded mr-2"></span>
-                                <span className="text-amber-400 font-semibold">
-                                    SIMPLIFY YOUR WORKFLOW
-                                </span>
-                            </div>
-                            <TypingEffect
-                                texts={[
-                                    "Organize your work ! ",
-                                    "Organize your LIFE !!",
-                                ]}
-                            />
-                            <p className="text-xl mb-8">
-                                Simplify life for both you and your team with
-                                the world&apos;s #1 task manager and to-do list app.
-                            </p>
-                            <div className="self-center md:self-start">
-                                <Link to="/register">
-                                    <Btn in="Get Started Today" />
-                                </Link>
-                            </div>
-                        </div>
-                        {/* Image Section */}
-                        <div className="md:mt-0 relative">
-                            <div className="absolute -top-4 -right-4 w-24 h-24 bg-amber-400 rounded-full opacity-20"></div>
-                            <img
-                                src={IMG}
-                                alt="Home Illustration"
-                                className="w-80 md:w-96 lg:w-full max-w-lg rounded-lg shadow-xl relative z-10"
-                            />
-                            <div className="absolute -bottom-3 -left-3 h-16 w-16 border-4 border-amber-400 rounded-lg z-0"></div>
-                        </div>
-                    </div>
-                    <div className="flex flex-col md:flex-row justify-center items-center gap-8 md:gap-12 mt-4 max-w-4xl mx-auto">
-                        <div className="flex flex-col items-center border-t-2 border-amber-400 pt-3">
-                            <p className="italic text-lg mb-2">
-                                &quot;Simple, straightforward, and super powerful&quot;
-                            </p>
-                            <i className="fa-brands fa-superpowers text-xl text-amber-400"></i>
-                        </div>
-                        <div className="flex flex-col items-center border-t-2 border-amber-400 pt-3">
-                            <p className="italic text-lg mb-2">
-                                &quot;Advanced, Simple, and Friendly&quot;
-                            </p>
-                            <i className="fa-solid fa-handshake-simple text-xl text-amber-400"></i>
-                        </div>
-                        <div className="flex flex-col items-center border-t-2 border-amber-400 pt-3">
-                            <p className="italic text-lg mb-2">
-                                &quot;Nothing short of stellar&quot;
-                            </p>
-                            <i className="fa-solid fa-tower-broadcast text-xl text-amber-400"></i>
-                        </div>
-                    </div>
+        <>
+            {/* Hero. The headline uses a landing-only display size, larger than
+                the app's type scale (as LTB Home does); everything else is on
+                the scale. The Threads background is a documented motion-rule
+                exception (components/reactbits/Threads.tsx). */}
+            <section className="relative isolate overflow-hidden border-b border-border-default">
+                <div className="pointer-events-none absolute inset-x-0 bottom-0 top-[38%] -z-10 md:top-[30%]">
+                    <HeroThreads />
                 </div>
-            </Animation>
-        </div>
+                <Container className="flex min-h-[min(calc(100dvh-4rem),860px)] flex-col pb-[36vh] pt-16 md:pb-56 md:pt-28">
+                    <p className="eyebrow">Project manager for small teams</p>
+                    <h1 className="mt-5 text-[2.75rem] font-bold leading-[1.02] tracking-[-0.045em] text-text-primary md:text-[5rem]">
+                        Every project,
+                        <br />
+                        in sync.
+                    </h1>
+                    <p className="mt-6 max-w-[34rem] text-[1.0625rem] leading-[1.6] text-text-secondary md:text-[1.125rem]">
+                        Create a project, invite your team with a code and move work across one shared
+                        board. Nothing to configure, nothing to learn.
+                    </p>
+                    <div className="mt-9 flex flex-wrap gap-2">
+                        <BtnLink to="/register" icon="arrowRight" className="flex-row-reverse">
+                            Get started
+                        </BtnLink>
+                        <BtnLink to="/login" variant="ghost" pair>
+                            Log in
+                        </BtnLink>
+                    </div>
+                </Container>
+            </section>
+
+            {/* The product, drawn in its own components. */}
+            <section className="py-16 md:py-24">
+                <Container>
+                    <SectionHeading
+                        eyebrow="The board"
+                        title="See where everything stands."
+                        lead="Each project is a board. Columns are your workflow, cards are the work. Pick one up, drop it in the next state, and the whole team sees it move."
+                    />
+                    <div className="mt-10 md:mt-12">
+                        <BoardPreview />
+                    </div>
+                </Container>
+            </section>
+
+            <section className="border-t border-border-default py-16 md:py-24">
+                <Container>
+                    <SectionHeading
+                        eyebrow="Features"
+                        title="What a small team needs. Nothing it doesn't."
+                    />
+                    <div className="mt-10 md:mt-12">
+                        <FeatureGrid />
+                    </div>
+                </Container>
+            </section>
+
+            <section className="border-t border-border-default py-16 md:py-24">
+                <Container>
+                    <SectionHeading eyebrow="How it works" title="Three steps to a shared board." />
+                    <ol className="mt-10 grid grid-cols-1 gap-8 md:mt-12 md:grid-cols-3 md:gap-6">
+                        {steps.map((step) => (
+                            <li key={step.n} className="border-t border-border-input pt-5">
+                                <span className="text-caption font-medium tabular-nums text-text-muted">{step.n}</span>
+                                <h3 className="mt-3 text-title text-text-primary">{step.title}</h3>
+                                <p className="mt-2 text-[0.875rem] leading-[1.6] text-text-muted">{step.text}</p>
+                            </li>
+                        ))}
+                    </ol>
+                </Container>
+            </section>
+
+            <div className="border-t border-border-default">
+                <CtaBand />
+            </div>
+        </>
     );
 }

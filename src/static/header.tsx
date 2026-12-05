@@ -1,70 +1,102 @@
-import { useState } from "react";
-import { Link } from "react-router-dom";
-import Theme from "../style/themeBtn";
+import { useEffect, useState } from "react";
+import { Link, NavLink, useLocation } from "react-router-dom";
+import ThemeButton from "../style/themeBtn";
 import Brand from "../utility/brand";
+import { BtnLink } from "../utility/btn";
+import Icon from "../components/icon";
+
+const links = [
+    { to: "/features", label: "Features" },
+    { to: "/about", label: "About" },
+];
+
+const linkClass = ({ isActive }: { isActive: boolean }) =>
+    `text-[0.85rem] font-medium tracking-ui transition-colors duration-(--ybz-motion-duration-hover) ${
+        isActive ? "text-text-primary" : "text-text-muted hover:text-text-primary"
+    }`;
 
 export default function Header() {
-    const navElems = ["home", "about", "features", "login"];
-    const [showNavMenu, setShowNavMenu] = useState(false);
+    const [menuOpen, setMenuOpen] = useState(false);
+    const location = useLocation();
 
-    const toggleNavMenu = () => setShowNavMenu(!showNavMenu);
-    const closeNavMenu = () => setShowNavMenu(false);
+    // Close the phone menu on navigation, and with Escape.
+    useEffect(() => setMenuOpen(false), [location.pathname]);
+    useEffect(() => {
+        if (!menuOpen) return;
+        const onKey = (e: KeyboardEvent) => e.key === "Escape" && setMenuOpen(false);
+        window.addEventListener("keydown", onKey);
+        return () => window.removeEventListener("keydown", onKey);
+    }, [menuOpen]);
 
     return (
-        <>
-            <div className="flex justify-between items-center bg-blue-400 text-blue-950 dark:bg-blue-950 dark:text-blue-400 py-3 px-8 border-b-2 border-blue-950 dark:border-blue-400 shadow-lg">
-                <Link to="/" className="flex items-center cursor-pointer">
+        <header className="sticky top-0 z-(--ybz-z-sheet) border-b border-border-default bg-bg-page">
+            <div className="mx-auto flex h-16 w-full max-w-[1120px] items-center gap-8 px-5 md:px-10">
+                <Link to="/" aria-label="SYNC home" className="rounded-tab">
                     <Brand />
                 </Link>
 
-                <div className="hidden md:flex items-center space-x-8">
-                    {navElems.map((navElem) => (
-                        <Link
-                            to={navElem === "home" ? "/" : `/${navElem}`}
-                            key={navElem}
-                            onClick={closeNavMenu}
-                            className="font-semibold uppercase tracking-wide hover:scale-105 transition duration-200 cursor-pointer relative"
-                        >
-                            <span className="hover:text-amber-400">
-                                {navElem}
-                            </span>
-                            <span className="absolute left-1/2 transform -translate-x-1/2 -bottom-1 w-0 h-1 bg-amber-400 rounded-full transition-all duration-300 hover:w-full"></span>
-                        </Link>
+                <nav aria-label="Main" className="hidden items-center gap-7 md:flex">
+                    {links.map((link) => (
+                        <NavLink key={link.to} to={link.to} className={linkClass}>
+                            {link.label}
+                        </NavLink>
                     ))}
-                    <Theme />
+                </nav>
+
+                <div className="ml-auto hidden items-center gap-2 md:flex">
+                    <ThemeButton />
+                    <BtnLink to="/login" variant="plain">
+                        Log in
+                    </BtnLink>
+                    <BtnLink to="/register" className="!py-[0.5rem]">
+                        Get started
+                    </BtnLink>
                 </div>
 
-                {/* Mobile Menu Button */}
-                <button
-                    onClick={toggleNavMenu}
-                    className="md:hidden text-xl cursor-pointer hover:scale-110 transition duration-200"
-                >
-                    <i
-                        className={`fa-solid ${
-                            showNavMenu ? "fa-times" : "fa-bars"
-                        }`}
-                    ></i>
-                </button>
+                <div className="ml-auto flex items-center gap-1 md:hidden">
+                    <ThemeButton />
+                    <button
+                        type="button"
+                        className="btn btn-plain btn-icon"
+                        aria-expanded={menuOpen}
+                        aria-controls="landing-menu"
+                        aria-label={menuOpen ? "Close menu" : "Open menu"}
+                        onClick={() => setMenuOpen((open) => !open)}
+                    >
+                        <Icon name={menuOpen ? "close" : "menu"} size={18} />
+                    </button>
+                </div>
             </div>
 
-            {/* Mobile Navigation Menu */}
-            {showNavMenu && (
-                <div className="md:hidden flex flex-col items-center p-4 text-center bg-blue-400 text-blue-950 dark:bg-blue-950 dark:text-blue-400 shadow-lg">
-                    {navElems.map((navElem) => (
-                        <Link
-                            to={navElem === "home" ? "/" : `/${navElem}`}
-                            key={navElem}
-                            onClick={closeNavMenu}
-                            className="font-semibold uppercase tracking-wide hover:scale-105 transition duration-200 cursor-pointer py-2 w-full border-t border-blue-950 dark:border-blue-400"
-                        >
-                            {navElem}
-                        </Link>
-                    ))}
-                    <div className="mt-4">
-                        <Theme />
+            {menuOpen && (
+                <div
+                    id="landing-menu"
+                    className="border-t border-border-default bg-surface-chrome px-5 pb-6 pt-3 md:hidden"
+                >
+                    <nav aria-label="Main" className="flex flex-col">
+                        {[{ to: "/", label: "Home" }, ...links].map((link) => (
+                            <NavLink
+                                key={link.to}
+                                to={link.to}
+                                end
+                                className={({ isActive }) =>
+                                    `flex min-h-touch-target items-center border-b border-border-subtle text-[0.95rem] ${
+                                        isActive ? "font-medium text-text-primary" : "text-text-secondary"
+                                    }`
+                                }
+                            >
+                                {link.label}
+                            </NavLink>
+                        ))}
+                    </nav>
+                    <div className="mt-5 grid grid-cols-2 gap-2">
+                        <BtnLink to="/login" variant="ghost" pair>
+                            Log in
+                        </BtnLink>
+                        <BtnLink to="/register">Get started</BtnLink>
                     </div>
                 </div>
             )}
-        </>
+        </header>
     );
 }

@@ -1,87 +1,70 @@
-import Animations from "./../utility/animations";
+import Icon, { type IconName } from "../components/icon";
+import { Container, CtaBand, FeatureGrid, SectionHeading } from "./sections";
+
+const details: { icon: IconName; title: string; text: string }[] = [
+    {
+        icon: "clock",
+        title: "Always the latest",
+        text: "The board loads straight from the project, so what you see is where the work is now.",
+    },
+    {
+        icon: "shield",
+        title: "Owners stay in control",
+        text: "Only a project's creator can edit or delete it. Teammates work on tasks; the project stays intact.",
+    },
+    {
+        icon: "search",
+        title: "Find anything",
+        text: "Search projects and tasks by name or description from the top of every list.",
+    },
+    {
+        icon: "zap",
+        title: "No learning curve",
+        text: "Three pages: Home, Projects and the board. If you have used a to-do list, you already know SYNC.",
+    },
+];
 
 export default function Features() {
-    const featuresList = [
-        {
-            icon: "fa-users",
-            title: "Seamless Collaboration",
-            description:
-                "Work together effortlessly with instant team invites and shared workspaces.",
-        },
-        {
-            icon: "fa-list-check",
-            title: "Smart Task Management",
-            description:
-                "Easily create, assign, and track tasks to keep your projects on schedule.",
-        },
-        {
-            icon: "fa-arrows-up-down-left-right",
-            title: "Drag & Drop Simplicity",
-            description:
-                "Organize your workflow visually with an intuitive drag-and-drop interface.",
-        },
-        {
-            icon: "fa-lightbulb",
-            title: "Minimal Learning Curve",
-            description:
-                "Jump in and start using the platform without any complicated onboarding.",
-        },
-        {
-            icon: "fa-clock",
-            title: "Real-Time Updates",
-            description:
-                "Stay in sync with automatic updates and live collaboration features.",
-        },
-        {
-            icon: "fa-shield-halved",
-            title: "Secure & Reliable",
-            description:
-                "Top-tier security ensures your data is always protected and private.",
-        },
-    ];
-
     return (
-        <div className="min-h-screen flex flex-col items-center justify-center px-6 py-16 bg-blue-400 text-blue-950 dark:bg-blue-950 dark:text-blue-400">
-            <Animations>
-                <div className="container mx-auto max-w-6xl">
-                    {/* Title Section */}
-                    <div className="text-center mb-16">
-                        <div className="flex items-center justify-center mb-3">
-                            <span className="bg-amber-400 h-1 w-16 rounded mr-2"></span>
-                            <span className="text-amber-400 font-semibold">
-                                POWERFUL FEATURES
-                            </span>
-                        </div>
-                        <h2 className="text-4xl md:text-5xl font-bold mb-6">
-                            Unlock Your Productivity
-                        </h2>
-                        <p className="text-xl max-w-3xl mx-auto">
-                            Discover the tools that make project management
-                            easy, efficient, and stress-free.
-                        </p>
+        <>
+            <section className="py-16 md:py-24">
+                <Container>
+                    <SectionHeading
+                        as="h1"
+                        eyebrow="Features"
+                        title="Simple on purpose."
+                        lead="SYNC does a few things and does them well: a board for every project, a workflow in your order, and a code that brings people in."
+                    />
+                    <div className="mt-12 md:mt-16">
+                        <FeatureGrid />
                     </div>
+                </Container>
+            </section>
 
-                    {/* Features Grid */}
-                    <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-12">
-                        {featuresList.map((feature, index) => (
-                            <div
-                                key={index}
-                                className="border-2 border-amber-400 bg-blue-950/10 p-8 rounded-lg shadow-lg dark:bg-blue-400/10 transition-all duration-300 hover:shadow-2xl hover:bg-blue-950/20 dark:hover:bg-blue-400/20 cursor-pointer text-center"
-                            >
-                                <div className="text-4xl text-amber-400 mb-4">
-                                    <i
-                                        className={`fa-solid ${feature.icon}`}
-                                    ></i>
+            <section className="border-t border-border-default py-16 md:py-24">
+                <Container>
+                    <SectionHeading eyebrow="Also included" title="The details that keep it calm." />
+                    <ul className="mt-10 grid grid-cols-1 gap-x-6 gap-y-8 md:mt-12 md:grid-cols-2">
+                        {details.map((item) => (
+                            <li key={item.title} className="flex gap-4">
+                                <span className="mt-0.5 text-text-primary">
+                                    <Icon name={item.icon} size={18} />
+                                </span>
+                                <div>
+                                    <h3 className="text-title text-text-primary">{item.title}</h3>
+                                    <p className="mt-1.5 max-w-[30rem] text-[0.875rem] leading-[1.6] text-text-muted">
+                                        {item.text}
+                                    </p>
                                 </div>
-                                <h3 className="text-2xl font-bold mb-4">
-                                    {feature.title}
-                                </h3>
-                                <p>{feature.description}</p>
-                            </div>
+                            </li>
                         ))}
-                    </div>
-                </div>
-            </Animations>
-        </div>
+                    </ul>
+                </Container>
+            </section>
+
+            <div className="border-t border-border-default">
+                <CtaBand />
+            </div>
+        </>
     );
 }

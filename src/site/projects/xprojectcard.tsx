@@ -1,9 +1,10 @@
-import { useState, useEffect, type MouseEvent } from "react";
+import { useState, useEffect } from "react";
 import type { Timestamp } from "firebase/firestore";
 import { Link } from "react-router-dom";
-import { customToast } from "../../utility/toast";
 import { setFavoriteProjects } from "../../connection/projectDB";
-import { checkProjectFavoriteStatus } from "../../connection/projectDB"; // Import the new function
+import { checkProjectFavoriteStatus } from "../../connection/projectDB";
+import Btn, { BtnLink } from "../../utility/btn";
+import Icon from "../../components/icon";
 import type { ProjectWithId } from "../../types";
 
 type XProjectCardProps = {
@@ -12,6 +13,7 @@ type XProjectCardProps = {
 
 export default function XProjectCard({ project }: XProjectCardProps) {
     const [isFavorite, setIsFavorite] = useState(false);
+    const [copied, setCopied] = useState(false);
 
     useEffect(() => {
         // Load favorite status when component mounts or project changes
@@ -19,9 +21,7 @@ export default function XProjectCard({ project }: XProjectCardProps) {
             if (!project || !project.id) return;
 
             try {
-                const isProjectFavorite = await checkProjectFavoriteStatus(
-                    project.id
-                );
+                const isProjectFavorite = await checkProjectFavoriteStatus(project.id);
                 setIsFavorite(isProjectFavorite);
             } catch (error) {
                 console.error("Error loading favorite status:", error);
@@ -31,19 +31,28 @@ export default function XProjectCard({ project }: XProjectCardProps) {
         loadFavoriteStatus();
     }, [project]);
 
+    useEffect(() => {
+        if (!copied) return;
+        const t = setTimeout(() => setCopied(false), 1500);
+        return () => clearTimeout(t);
+    }, [copied]);
+
     const formatDate = (timestamp?: Timestamp) => {
-        if (!timestamp || !timestamp.seconds) return "No date available";
-        return new Date(timestamp.seconds * 1000).toLocaleDateString();
+        if (!timestamp || !timestamp.seconds) return null;
+        return new Date(timestamp.seconds * 1000).toLocaleDateString(undefined, {
+            day: "numeric",
+            month: "short",
+            year: "numeric",
+        });
     };
 
-    const copyProjectCode = (e: MouseEvent<HTMLAnchorElement>) => {
-        e.preventDefault();
+    const copyProjectCode = () => {
         const codeToBeCloned = project.id;
 
         navigator.clipboard
             .writeText(codeToBeCloned)
             .then(() => {
-                customToast("Copied Successfully", "success");
+                setCopied(true);
             })
             .catch((err) => {
                 console.error("Failed to copy code: ", err);
@@ -60,93 +69,68 @@ export default function XProjectCard({ project }: XProjectCardProps) {
         }
     };
 
+    const created = formatDate(project.createdAt);
+    const name = project.projectName || "Untitled project";
+
     return (
-        <div className="mb-4">
-            <div className="bg-blue-950 dark:bg-blue-400 text-blue-400 dark:text-blue-950 p-6 rounded-xl shadow-md hover:shadow-lg transition-all duration-200 border border-gray-200 dark:border-gray-800">
-                <h3 className="text-xl font-bold mb-4">
-                    {project.projectName
-                        ? project.projectName
-                        : "Untitled Project"}
-                </h3>
-
-                <div className="space-y-2">
-                    <p className="text-sm">
-                        {project.description || "No description available"}
-                    </p>
-
-                    <p className="text-sm">
-                        <span className="font-semibold">Created:</span>{" "}
-                        {formatDate(project.createdAt)}
-                    </p>
-
-                    <p className="text-sm">
-                        <span className="font-semibold">Workflow:</span>{" "}
-                        {project?.workflow?.length
-                            ? project.workflow.join(", ")
-                            : "No workflow available"}
-                    </p>
-
-                    {project.tasks && project.tasks.length > 0 && (
-                        <p className="text-sm">
-                            <span className="font-semibold">Tasks:</span>{" "}
-                            {project.tasks
-                                .map((task) => task.taskname)
-                                .join(", ")}
-                        </p>
-                    )}
+        <article className="card card-interactive flex h-full flex-col">
+            <div className="flex items-start gap-3">
+                <div className="min-w-0 flex-1">
+                    <h2 className="text-title text-text-primary">
+                        <Link to={`/xtasks/${project.id}`} className="rounded-chip hover:underline hover:decoration-border-input hover:underline-offset-4">
+                            {name}
+                        </Link>
+                    </h2>
+                    {created && <p className="mt-1 text-caption text-text-muted">Created {created}</p>}
                 </div>
-
-                <div className="flex gap-3 mt-5">
-                    <Link
-                        to={`/xtasks/${project.id}`}
-                        className="flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg transition-all"
-                    >
-                        <i className="fa-solid fa-eye"></i> Open
-                    </Link>
-                    <Link
-                        to={`/xeditproject/${project.id}`}
-                        className="flex items-center gap-2 bg-yellow-500 hover:bg-yellow-600 text-white px-4 py-2 rounded-lg transition-all"
-                    >
-                        <i className="fa-solid fa-pen"></i> Edit
-                    </Link>
-                    <Link
-                        to={`/xeditproject/${project.id}`}
-                        className="flex items-center gap-2 bg-green-500 hover:bg-green-600 text-white px-4 py-2 rounded-lg transition-all"
-                        onClick={(e) => copyProjectCode(e)}
-                    >
-                        <i className="fa-solid fa-copy"></i> Copy Code
-                    </Link>
-                    <Link to={`/xdeleteproject/${project.id}`}>
-                        <button className="bg-red-600 hover:bg-red-800 text-white font-semibold py-2 px-4 rounded-lg focus:outline-none focus:ring-2 focus:ring-red-500 transition-all duration-200">
-                            <i className="fa-solid fa-trash"></i> Delete
-                        </button>
-                    </Link>
-                    <button
-                        className={`
-    flex items-center justify-center
-    transition-all duration-200 w-10 h-10 rounded-lg
-    ${
-        isFavorite
-            ? "bg-yellow-100 text-yellow-500 hover:bg-yellow-200"
-            : "bg-gray-100 text-gray-400 hover:bg-gray-200"
-    }
-    focus:outline-none focus:ring-2 focus:ring-yellow-400 focus:ring-opacity-50
-  `}
-                        onClick={toggleFavorite}
-                        aria-label={
-                            isFavorite
-                                ? "Remove from favorites"
-                                : "Add to favorites"
-                        }
-                    >
-                        <i
-                            className={`fa-${
-                                isFavorite ? "solid" : "regular"
-                            } fa-star text-lg`}
-                        ></i>
-                    </button>
-                </div>
+                <button
+                    type="button"
+                    onClick={toggleFavorite}
+                    aria-pressed={isFavorite}
+                    aria-label={isFavorite ? `Remove ${name} from favourites` : `Add ${name} to favourites`}
+                    title={isFavorite ? "Remove from favourites" : "Add to favourites"}
+                    className={`btn btn-plain btn-icon -mr-1.5 -mt-1.5 ${isFavorite ? "!text-text-primary" : ""}`}
+                >
+                    <Icon name="star" size={16} strong={isFavorite} />
+                </button>
             </div>
-        </div>
+
+            <p className="mt-3 line-clamp-2 text-[0.85rem] leading-[1.55] text-text-muted">
+                {project.description || "No description."}
+            </p>
+
+            {project.workflow?.length ? (
+                <ol className="mt-4 flex flex-wrap items-center gap-1.5" aria-label="Workflow">
+                    {project.workflow.map((state, i) => (
+                        <li key={state} className="flex items-center gap-1.5">
+                            {i > 0 && <Icon name="arrowRight" size={12} className="text-text-ghost" />}
+                            <span className="chip">{state}</span>
+                        </li>
+                    ))}
+                </ol>
+            ) : null}
+
+            {project.tasks && project.tasks.length > 0 && (
+                <p className="mt-3 text-caption text-text-muted">
+                    Tasks: {project.tasks.map((task) => task.taskname).join(", ")}
+                </p>
+            )}
+
+            <div className="mt-auto flex items-center gap-1 pt-5">
+                <BtnLink to={`/xtasks/${project.id}`} variant="ghost" icon="board" className="mr-auto">
+                    Open board
+                </BtnLink>
+                <Btn
+                    variant="plain"
+                    iconOnly
+                    icon={copied ? "check" : "copy"}
+                    label={copied ? "Code copied" : "Copy project code"}
+                    onClick={copyProjectCode}
+                    aria-live="polite"
+                />
+                <BtnLink to={`/xeditproject/${project.id}`} variant="plain" iconOnly icon="pencil" label="Edit project" />
+                <BtnLink to={`/xdeleteproject/${project.id}`} variant="plain" iconOnly icon="trash" label="Delete project" />
+            </div>
+        </article>
     );
 }
