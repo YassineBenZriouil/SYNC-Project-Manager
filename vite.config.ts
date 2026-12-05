@@ -19,7 +19,6 @@ const VENDOR_CHUNKS: [chunk: string, packages: string[]][] = [
         "dnd",
         ["@hello-pangea/dnd", "react-redux", "redux", "css-box-model", "raf-schd", "use-memo-one", "tiny-invariant"],
     ],
-    ["motion", ["framer-motion", "motion-dom", "motion-utils"]],
 ];
 
 /**

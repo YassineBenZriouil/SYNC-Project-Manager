@@ -20,7 +20,7 @@ const listeners = new Set<() => void>();
 const lightQuery = window.matchMedia?.("(prefers-color-scheme: light)");
 
 const readSetting = (): ThemeSetting => {
-    let stored: string | null = null;
+    let stored: string | null;
     try {
         stored = localStorage.getItem(STORAGE_KEY);
     } catch {
