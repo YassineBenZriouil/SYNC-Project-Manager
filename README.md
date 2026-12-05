@@ -82,7 +82,7 @@ SYNC is a web app for running small projects together. Each project is a board: 
 ### Projects
 
 - **Create a project** with a name, a description and a workflow picked from To Do, In Progress, Testing, In Review, Done and Archived, in the order you click them (at least two).
-- **Projects page** with every project you created or joined, each card showing when it was created, its description and its workflow as a row of chips.
+- **Projects page** with every project you created or joined, each card showing when it was created, its description and its workflow as a row of chips. Click a project card to open its board.
 - **Search** projects by name or description.
 - **Copy the project code** from the card, and **join** a project by pasting a code you were sent.
 - **Favourites:** star a project and it's pinned in the sidebar (or the Account sheet on phones), one click from its board.
@@ -110,6 +110,7 @@ SYNC is a web app for running small projects together. Each project is a board: 
 - **Landing site** for visitors: home, features and about pages, with log in and sign up.
 - **Dark and light themes**, dark by default, switched from the sidebar, the Account sheet or the landing header, and applied before the first paint.
 - **Reduced motion respected:** the decorative backgrounds freeze to a still frame and transitions drop to zero.
+- **Quick to load and to come back to:** while data loads, each page shows a grey skeleton in its own shape (no progress bar, no full-page reloads, and no content swapped back to a loader). Pages you've already opened show their last data straight away and refresh quietly, and the first download leaves out Firestore and the drag-and-drop library until a page needs them.
 
 <br />
 
@@ -147,7 +148,7 @@ SYNC is a web app for running small projects together. Each project is a board: 
       <picture>
         <source media="(prefers-color-scheme: dark)" srcset="docs/media/projects-dark.png" />
         <source media="(prefers-color-scheme: light)" srcset="docs/media/projects-light.png" />
-        <img src="docs/media/projects-dark.png" alt="Projects: a search field and four project cards, each with a star, its creation date, description, workflow chips, Open board and copy code, edit and delete buttons" width="100%" />
+        <img src="docs/media/projects-dark.png" alt="Projects: a search field and four project cards, each with a star, its creation date, description, workflow chips, and copy code, edit and delete buttons" width="100%" />
       </picture>
       <br /><b>Projects.</b> Star, copy the code, edit or open the board.
     </td>
@@ -273,9 +274,11 @@ The Firebase web config is not a secret: it ships in the browser bundle. What pr
 
 A single-page React app with no server of its own. The browser talks to Firebase directly: Authentication for accounts, Firestore for projects and tasks.
 
-`App.tsx` waits for Firebase to restore the session, then lazy-loads one of two layouts, each in its own chunk: the **landing layout** for visitors (header, landing pages, log in, sign up, footer) or the **dashboard layout** for signed-in people (sidebar or tab bar, and the app pages). Visitors never download the dashboard, and signed-in people never download the landing pages. Vendors are split further in `vite.config.ts` (Firebase Auth, Firestore, Firebase core, drag and drop, everything else), keeping every chunk under 500 kB.
+`App.tsx` shows a page-shaped skeleton while Firebase restores the session (the layout chunk downloads at the same time), then renders one of two lazy-loaded layouts, each in its own chunk: the **landing layout** for visitors (header, landing pages, log in, sign up, footer) or the **dashboard layout** for signed-in people (sidebar or tab bar, and the app pages). Visitors never download the dashboard, and signed-in people never download the landing pages. The board page and its drag-and-drop library are a further chunk, preloaded when the dashboard is idle or a board link is hovered. Vendors are split further in `vite.config.ts` (Firebase Auth, Firestore, Firebase core, drag and drop, everything else), keeping every chunk under 500 kB; the entry and the landing pages don't include Firestore.
 
 The signed-in user comes from `hooks/useAuth.ts`: one app-wide `onAuthStateChanged` subscription read with `useSyncExternalStore`. All Firestore and Auth calls go through `src/connection/`.
+
+**Loading and caching.** Reads go through a small request cache (`connection/cache.ts`): results are kept for 30 seconds, identical requests in flight are shared, and every write invalidates the keys it touches. The dashboard's data is prefetched as soon as you're signed in, and hovering a board link (sidebar favourites, the Tasks picker) or a task card prefetches its data. Pages read through `site/ui/resource.ts`, which keeps each page's last data, so a revisit renders at once and refreshes in the background; the skeletons in `site/ui/skeletons.tsx` only show when a page has nothing to show yet. Firestore itself uses its persistent local cache (IndexedDB, shared across tabs), falling back to memory where that isn't available.
 
 ### Data model
 
@@ -314,19 +317,19 @@ src/
   firebase.ts            Firebase app, auth and db from VITE_* config
   types.ts               Firestore model types
   hooks/useAuth.ts       shared Firebase Auth state
-  connection/            all Firestore and Auth access (users, projects, tasks, sign-out)
+  connection/            all Firestore and Auth access (users, projects, tasks, sign-out), request cache, prefetch
   layouts/               landing and dashboard layouts with their routes
   landing/               landing home, features, about, board preview
   auth/                  log in, sign up, log out
   site/                  dashboard pages: home, projects, board, tasks, navigation
     projects/            add, edit, delete, join, project card
     tasks/               add, edit, delete, task card, task page
-    ui/                  page header, empty state, confirm card, form footer, workflow picker
+    ui/                  page header, empty state, confirm card, form footer, workflow picker, skeletons, resource hook
   components/            icons, theme-aware wrappers for the React Bits backgrounds
     reactbits/           Threads and ShapeGrid (vendored)
   static/                landing header and footer
   style/                 YBZ tokens and Tailwind theme, global CSS, theme store and toggle
-  utility/               buttons, brand mark, loading, toasts, error helpers
+  utility/               buttons, brand mark, skeleton and spinner primitives, toasts, error helpers
 public/sync.svg          app icon
 firestore.rules          Firestore security rules (draft)
 vercel.json              SPA rewrite for Vercel
