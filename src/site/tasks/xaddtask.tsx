@@ -6,6 +6,7 @@ import { customToast } from "../../utility/toast";
 import Btn from "../../utility/btn";
 import PageHeader from "../ui/pageHeader";
 import FormFooter from "../ui/formFooter";
+import { invalidateResources } from "../ui/resource";
 import type { NewTask, Task } from "../../types";
 
 type TaskForm = Pick<Task, "taskName" | "description" | "dueDate" | "details" | "steps">;
@@ -81,6 +82,7 @@ export default function Xaddtask() {
                 details: "",
                 steps: [""],
             });
+            invalidateResources(`tasks:${projectId}`, "counts");
             customToast("Task added", "success");
             navigate(`/xtasks/${projectId}`);
         } catch (error) {

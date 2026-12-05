@@ -1,62 +1,66 @@
-import { useEffect, useState } from "react";
+import { useRef, useState } from "react";
 import {
     fetchCurrentUserprojects,
+    fetchFavoriteProjects,
     searchprojectByQuery,
 } from "../connection/projectDB";
 import { BtnLink } from "../utility/btn";
 import Xprojectcard from "./projects/xprojectcard";
-import Loading from "../utility/loading";
+import { SkeletonText } from "../utility/loading";
 import Icon from "../components/icon";
 import PageHeader from "./ui/pageHeader";
 import EmptyState from "./ui/emptyState";
+import { peekUserProjects } from "../connection/userDB";
+import useAuth from "../hooks/useAuth";
+import { useResource } from "./ui/resource";
+import { ProjectGridSkeleton } from "./ui/skeletons";
 import type { ProjectWithId } from "../types";
 
 export default function Myprojects() {
-    const [projects, setProjects] = useState<ProjectWithId[]>([]);
-    const [loading, setLoading] = useState(true);
+    // The list is remembered between visits (back navigation shows it at
+    // once and refreshes quietly); the skeleton only shows the first time.
+    const { user } = useAuth();
+    const { data: allProjects, error } = useResource("projects", fetchCurrentUserprojects, () =>
+        user ? peekUserProjects(user.uid) : undefined
+    );
+    // One favourites read for the whole grid (shared with the sidebar).
+    const { data: favourites } = useResource("favourites", fetchFavoriteProjects);
+    const favouriteIds = new Set(favourites?.map((project) => project.id));
+
     const [searchQuery, setSearchQuery] = useState("");
-
-    useEffect(() => {
-        const fetchProjects = async () => {
-            try {
-                setLoading(true);
-                const userProjects = await fetchCurrentUserprojects();
-                setProjects(userProjects);
-            } catch (error) {
-                console.error("Error fetching projects:", error);
-            } finally {
-                setLoading(false);
-            }
-        };
-
-        fetchProjects();
-    }, []);
+    // Results of the latest finished search. While a new search runs, the
+    // previous results stay on screen instead of flipping to a loader.
+    const [search, setSearch] = useState<{ query: string; results: ProjectWithId[] } | null>(null);
+    const searchSeqRef = useRef(0);
 
     const handleSearch = async (query: string) => {
+        const seq = ++searchSeqRef.current;
+        if (query === "") {
+            setSearch(null);
+            return;
+        }
         try {
-            setLoading(true);
-            if (query === "") {
-                const userProjects = await fetchCurrentUserprojects();
-                setProjects(userProjects);
-            } else {
-                const searchedProjects = await searchprojectByQuery(query);
-                setProjects(searchedProjects);
-            }
+            const results = await searchprojectByQuery(query);
+            if (seq === searchSeqRef.current) setSearch({ query, results });
         } catch (error) {
             console.error("Error searching projects:", error);
-        } finally {
-            setLoading(false);
         }
     };
+
+    const projects = searchQuery && search ? search.results : allProjects;
+    const shownQuery = searchQuery && search ? search.query : "";
+    const firstLoad = projects === undefined && error === undefined;
 
     return (
         <div className="page max-w-[1160px]">
             <PageHeader
                 title="Projects"
                 meta={
-                    loading
-                        ? "Loading projects"
-                        : `${projects.length} ${projects.length === 1 ? "project" : "projects"}${searchQuery ? ` matching “${searchQuery}”` : ""}`
+                    projects === undefined ? (
+                        firstLoad ? <SkeletonText className="w-24" /> : "Couldn't load your projects. Reload to try again."
+                    ) : (
+                        `${projects.length} ${projects.length === 1 ? "project" : "projects"}${shownQuery ? ` matching “${shownQuery}”` : ""}`
+                    )
                 }
                 actions={
                     <>
@@ -90,17 +94,17 @@ export default function Myprojects() {
                 />
             </div>
 
-            {loading ? (
-                <Loading label="Loading projects" />
+            {projects === undefined ? (
+                firstLoad && <ProjectGridSkeleton />
             ) : projects.length > 0 ? (
                 <ul className="grid grid-cols-1 gap-stack-lg lg:grid-cols-2">
                     {projects.map((project) => (
                         <li key={project.id}>
-                            <Xprojectcard project={project} />
+                            <Xprojectcard project={project} favorite={favouriteIds.has(project.id)} />
                         </li>
                     ))}
                 </ul>
-            ) : searchQuery ? (
+            ) : shownQuery ? (
                 <EmptyState
                     icon="search"
                     title="No matching projects"

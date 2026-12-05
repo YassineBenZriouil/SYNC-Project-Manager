@@ -5,6 +5,7 @@ import { fetchingUserUIDByEmail } from "../../connection/userDB";
 import { customToast } from "../../utility/toast";
 import PageHeader from "../ui/pageHeader";
 import FormFooter from "../ui/formFooter";
+import { invalidateResources } from "../ui/resource";
 
 export default function Xjoinproject() {
     const navigate = useNavigate();
@@ -24,8 +25,8 @@ export default function Xjoinproject() {
             await joinproject(code, userUID);
             setCode("");
             customToast("You joined the project", "success");
+            invalidateResources("projects", "counts");
             navigate("/xprojects");
-            window.location.reload();
         } catch (error) {
             console.error("Error joining project: ", error);
             customToast("Couldn't join. Check the code and try again.", "error");

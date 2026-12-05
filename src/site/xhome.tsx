@@ -1,4 +1,3 @@
-import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import {
     fetchTotalCollabs,
@@ -8,6 +7,8 @@ import {
 import { BtnLink } from "../utility/btn";
 import Icon, { type IconName } from "../components/icon";
 import HomeGrid from "../components/homeGrid";
+import { useResource } from "./ui/resource";
+import { StatValueSkeleton } from "./ui/skeletons";
 
 const greeting = () => {
     const hour = new Date().getHours();
@@ -23,37 +24,25 @@ const shortcuts: { to: string; icon: IconName; title: string; text: string }[] =
     { to: "/xjoinproject", icon: "key", title: "Join with a code", text: "Paste a code a teammate sent you." },
 ];
 
+const fetchTotals = async () => {
+    const [collabs, projects, tasks] = await Promise.all([
+        fetchTotalCollabs(),
+        fetchTotalProjects(),
+        fetchTotalTasks(),
+    ]);
+    return { collabs, projects, tasks };
+};
+
 export default function Home() {
-    const [totalCollabers, setTotalCollabers] = useState(0);
-    const [totalProjects, setTotalProjects] = useState(0);
-    const [totalTasks, setTotalTasks] = useState(0);
-    const [loaded, setLoaded] = useState(false);
-
-    useEffect(() => {
-        const fetchData = async () => {
-            try {
-                const [collabs, projects, tasks] = await Promise.all([
-                    fetchTotalCollabs(),
-                    fetchTotalProjects(),
-                    fetchTotalTasks(),
-                ]);
-                setTotalCollabers(collabs);
-                setTotalProjects(projects);
-                setTotalTasks(tasks);
-            } catch (error) {
-                console.error("Error fetching data:", error);
-            } finally {
-                setLoaded(true);
-            }
-        };
-
-        fetchData();
-    }, []);
+    // Counts are remembered between visits: coming back to Home shows the
+    // last numbers at once and refreshes them quietly.
+    const { data: totals, error } = useResource("counts", fetchTotals);
+    const loaded = totals !== undefined || error !== undefined;
 
     const stats = [
-        { label: "Projects", value: totalProjects, icon: "folder" as const },
-        { label: "Tasks", value: totalTasks, icon: "list" as const },
-        { label: "Members", value: totalCollabers, icon: "users" as const },
+        { label: "Projects", value: totals?.projects ?? 0, icon: "folder" as const },
+        { label: "Tasks", value: totals?.tasks ?? 0, icon: "list" as const },
+        { label: "Members", value: totals?.collabs ?? 0, icon: "users" as const },
     ];
 
     return (
@@ -99,7 +88,7 @@ export default function Home() {
                                 {stat.value}
                             </p>
                         ) : (
-                            <div className="skeleton mt-4 h-8 w-14" aria-label="Loading" />
+                            <StatValueSkeleton />
                         )}
                     </div>
                 ))}

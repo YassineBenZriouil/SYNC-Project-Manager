@@ -5,6 +5,7 @@ import { fetchingUserUIDByEmail } from "../../connection/userDB";
 import { customToast } from "../../utility/toast";
 import PageHeader from "../ui/pageHeader";
 import FormFooter from "../ui/formFooter";
+import { invalidateResources } from "../ui/resource";
 import WorkflowPicker from "../ui/workflowPicker";
 import type { NewProject, Project } from "../../types";
 
@@ -69,8 +70,8 @@ export default function Xaddproject() {
             await addprojecthandler(newProject);
             setProjectData({ projectName: "", description: "", workflow: [] });
             customToast("Project created", "success");
+            invalidateResources("projects", "counts");
             navigate("/xprojects");
-            window.location.reload();
         } catch (error) {
             console.error("Error adding project: ", error);
             customToast("Couldn't create the project", "error");

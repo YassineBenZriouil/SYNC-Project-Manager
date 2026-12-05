@@ -4,11 +4,14 @@ import ThemeButton from "../style/themeBtn";
 import Brand from "../utility/brand";
 import Icon, { type IconName } from "../components/icon";
 import { fetchFavoriteProjects } from "../connection/projectDB";
+import { prefetchBoard } from "../connection/prefetch";
+import { loadBoardPage } from "../layouts/loaders";
 import { signOutUser } from "../connection/authDB";
 import useAuth from "../hooks/useAuth";
 import { customToast } from "../utility/toast";
 import { getErrorMessage } from "../utility/errors";
-import type { ProjectWithId } from "../types";
+import { useResource } from "./ui/resource";
+import { SkeletonBlock, SkeletonText } from "../utility/loading";
 
 /**
  * Dashboard navigation (YBZ): a fixed 200px sidebar on desktop and a bottom
@@ -58,7 +61,8 @@ function Avatar({ email }: { email: string }) {
 export default function Nav() {
     const location = useLocation();
     const navigate = useNavigate();
-    const [favList, setFavList] = useState<ProjectWithId[]>([]);
+    // Favourites refetch in place when a star is toggled (invalidateResources("favourites")).
+    const { data: favList } = useResource("favourites", fetchFavoriteProjects);
     const [sheetOpen, setSheetOpen] = useState(false);
     const sheetRef = useRef<HTMLDivElement>(null);
     const accountBtnRef = useRef<HTMLButtonElement>(null);
@@ -83,18 +87,6 @@ export default function Nav() {
             setSigningOut(false);
         }
     };
-
-    useEffect(() => {
-        const handleshowFavo = async () => {
-            try {
-                const result = await fetchFavoriteProjects();
-                setFavList(result);
-            } catch (error) {
-                console.error("Error fetching favorites:", error);
-            }
-        };
-        handleshowFavo();
-    }, []);
 
     // Close the sheet on navigation (state adjusted during render, not in an effect).
     const [sheetPath, setSheetPath] = useState(location.pathname);
@@ -122,7 +114,16 @@ export default function Nav() {
     const favourites = (
         <div>
             <p className="px-3 pb-2 text-micro uppercase text-text-ghost">Favourites</p>
-            {favList.length === 0 ? (
+            {favList === undefined ? (
+                <div className="flex flex-col gap-0.5" aria-hidden="true">
+                    {["w-24", "w-20"].map((w) => (
+                        <div key={w} className="nav-row">
+                            <SkeletonBlock className="size-3.5" />
+                            <SkeletonText className={w} />
+                        </div>
+                    ))}
+                </div>
+            ) : favList.length === 0 ? (
                 <p className="px-3 text-caption text-text-muted">Star a project to pin it here.</p>
             ) : (
                 <ul className="flex flex-col gap-0.5">
@@ -132,6 +133,10 @@ export default function Nav() {
                             <li key={project.id}>
                                 <Link
                                     to={path}
+                                    onMouseEnter={() => {
+                                        void loadBoardPage();
+                                        void prefetchBoard(project.id);
+                                    }}
                                     className="nav-row"
                                     aria-current={location.pathname === path ? "page" : undefined}
                                     title={project.projectName}

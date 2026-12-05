@@ -1,5 +1,6 @@
 import { useState, useEffect, type FormEvent } from "react";
-import { auth } from "../firebase";
+import { auth } from "../connection/app";
+import { loadDashboardLayout } from "../layouts/loaders";
 import { Link, useNavigate } from "react-router-dom";
 import { signInWithEmailAndPassword } from "firebase/auth";
 import { customToast } from "../utility/toast";
@@ -21,6 +22,12 @@ export default function Login() {
     useEffect(() => {
         if (user) navigate("/", { replace: true });
     }, [user, navigate]);
+
+    // Signing in swaps to the dashboard layout: start downloading it now so
+    // that swap doesn't wait on a chunk.
+    useEffect(() => {
+        void loadDashboardLayout();
+    }, []);
 
     const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
         e.preventDefault();

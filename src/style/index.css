@@ -439,25 +439,7 @@
         color: var(--c-text-1);
     }
 
-    /* Progress */
-    .progress-track {
-        position: relative;
-        height: 2px;
-        width: 100%;
-        overflow: hidden;
-        border-radius: 999px;
-        background: var(--c-border-sub);
-    }
-
-    .progress-indeterminate {
-        position: absolute;
-        inset: 0 auto 0 0;
-        width: 40%;
-        border-radius: 999px;
-        background: var(--c-text-1);
-        animation: ybz-indeterminate 1200ms var(--ybz-motion-easing-move) infinite;
-    }
-
+    /* Progress: the button spinner. Page loads use skeletons (below). */
     .spinner {
         display: inline-block;
         width: 14px;
@@ -468,16 +450,19 @@
         animation: ybz-spin 700ms linear infinite;
     }
 
+    /* Skeleton: a flat grey block where content will appear (same box as the
+       content, so nothing shifts). A slow opacity pulse on the progress-loop
+       duration, no gradient sweep; it stops under reduced motion. */
     .skeleton {
-        background: var(--c-hover);
-        border-radius: var(--ybz-radius-control);
+        display: block;
+        background: var(--c-active);
+        border-radius: var(--ybz-radius-chip);
+        animation: ybz-skeleton-pulse var(--ybz-motion-duration-progress-loop) var(--ybz-motion-easing-move) infinite;
     }
 
     @media (prefers-reduced-motion: reduce) {
-        .progress-indeterminate {
+        .skeleton {
             animation: none;
-            width: 100%;
-            opacity: 0.4;
         }
 
         .spinner {
@@ -499,12 +484,13 @@
     }
 }
 
-@keyframes ybz-indeterminate {
-    0% {
-        transform: translateX(-100%);
-    }
+@keyframes ybz-skeleton-pulse {
+    0%,
     100% {
-        transform: translateX(250%);
+        opacity: 1;
+    }
+    50% {
+        opacity: 0.5;
     }
 }
 

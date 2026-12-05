@@ -2,34 +2,26 @@ import { useState, useEffect } from "react";
 import type { Timestamp } from "firebase/firestore";
 import { Link } from "react-router-dom";
 import { setFavoriteProjects } from "../../connection/projectDB";
-import { checkProjectFavoriteStatus } from "../../connection/projectDB";
+import { prefetchBoard } from "../../connection/prefetch";
+import { invalidateResources } from "../ui/resource";
+import { loadBoardPage } from "../../layouts/loaders";
 import Btn, { BtnLink } from "../../utility/btn";
 import Icon from "../../components/icon";
 import type { ProjectWithId } from "../../types";
 
 type XProjectCardProps = {
     project: ProjectWithId;
+    /** From the page's one favourites read (shared with the sidebar). */
+    favorite: boolean;
 };
 
-export default function XProjectCard({ project }: XProjectCardProps) {
-    const [isFavorite, setIsFavorite] = useState(false);
+export default function XProjectCard({ project, favorite }: XProjectCardProps) {
+    // Optimistic star: shows the new state at once, until the refetched
+    // favourites agree (then the prop takes over again).
+    const [pendingFavorite, setPendingFavorite] = useState<boolean | null>(null);
+    if (pendingFavorite !== null && pendingFavorite === favorite) setPendingFavorite(null);
+    const isFavorite = pendingFavorite ?? favorite;
     const [copied, setCopied] = useState(false);
-
-    useEffect(() => {
-        // Load favorite status when component mounts or project changes
-        const loadFavoriteStatus = async () => {
-            if (!project || !project.id) return;
-
-            try {
-                const isProjectFavorite = await checkProjectFavoriteStatus(project.id);
-                setIsFavorite(isProjectFavorite);
-            } catch (error) {
-                console.error("Error loading favorite status:", error);
-            }
-        };
-
-        loadFavoriteStatus();
-    }, [project]);
 
     useEffect(() => {
         if (!copied) return;
@@ -59,14 +51,24 @@ export default function XProjectCard({ project }: XProjectCardProps) {
             });
     };
 
+    // No page reload: the sidebar and this grid both read the "favourites"
+    // resource, so invalidating it refreshes them in place.
     const toggleFavorite = async () => {
+        setPendingFavorite(!isFavorite);
         try {
             const updatedFavoriteStatus = await setFavoriteProjects(project.id);
-            setIsFavorite(updatedFavoriteStatus);
-            window.location.reload();
+            setPendingFavorite(updatedFavoriteStatus);
         } catch (error) {
             console.error("Error updating favorite status:", error);
+            setPendingFavorite(null);
+        } finally {
+            invalidateResources("favourites");
         }
+    };
+
+    const warmBoard = () => {
+        void loadBoardPage();
+        void prefetchBoard(project.id);
     };
 
     const created = formatDate(project.createdAt);
@@ -77,7 +79,7 @@ export default function XProjectCard({ project }: XProjectCardProps) {
             <div className="flex items-start gap-3">
                 <div className="min-w-0 flex-1">
                     <h2 className="text-title text-text-primary">
-                        <Link to={`/xtasks/${project.id}`} className="rounded-chip hover:underline hover:decoration-border-input hover:underline-offset-4">
+                        <Link to={`/xtasks/${project.id}`} onMouseEnter={warmBoard} onFocus={warmBoard} className="rounded-chip hover:underline hover:decoration-border-input hover:underline-offset-4">
                             {name}
                         </Link>
                     </h2>
@@ -117,7 +119,7 @@ export default function XProjectCard({ project }: XProjectCardProps) {
             )}
 
             <div className="mt-auto flex items-center gap-1 pt-5">
-                <BtnLink to={`/xtasks/${project.id}`} variant="ghost" icon="board" className="mr-auto">
+                <BtnLink to={`/xtasks/${project.id}`} variant="ghost" icon="board" className="mr-auto" onMouseEnter={warmBoard} onFocus={warmBoard}>
                     Open board
                 </BtnLink>
                 <Btn

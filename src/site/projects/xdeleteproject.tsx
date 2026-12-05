@@ -3,6 +3,7 @@ import { useParams, useNavigate } from "react-router-dom";
 import { deleteprojectHandler } from "../../connection/projectDB";
 import { customToast } from "../../utility/toast";
 import ConfirmCard from "../ui/confirmCard";
+import { invalidateResources } from "../ui/resource";
 
 export default function Xdeleteproject() {
     const { projectId = "" } = useParams();
@@ -21,8 +22,8 @@ export default function Xdeleteproject() {
 
             if (result.success) {
                 customToast("Project deleted", "success");
+                invalidateResources("projects", `project:${projectId}`, `tasks:${projectId}`, "task:", "favourites", "counts");
                 navigate("/xprojects");
-                window.location.reload();
             } else {
                 customToast(result.message || "Couldn't delete the project", "error");
             }

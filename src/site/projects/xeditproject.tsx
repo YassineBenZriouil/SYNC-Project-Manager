@@ -5,10 +5,14 @@ import {
     editprojectHandler,
 } from "../../connection/projectDB";
 import { fetchProjectTasks } from "../../connection/tasksDB";
+import { peekProject } from "../../connection/userDB";
 import { customToast } from "../../utility/toast";
 import PageHeader from "../ui/pageHeader";
 import FormFooter from "../ui/formFooter";
 import WorkflowPicker from "../ui/workflowPicker";
+import { invalidateResources } from "../ui/resource";
+import { FormFieldsSkeleton } from "../ui/skeletons";
+import { PROJECT_FIELDS } from "../ui/formShapes";
 import type { Project, ProjectUpdate } from "../../types";
 
 type EditProjectForm = ProjectUpdate &
@@ -16,29 +20,32 @@ type EditProjectForm = ProjectUpdate &
 
 export default function Xeditproject() {
     const { projectId = "" } = useParams();
-    const [projectData, setprojectData] = useState<EditProjectForm>({
-        projectName: "",
-        description: "",
-        workflow: [],
-        createdAt: new Date(),
-    });
+    // A project already in the connection cache (opened from the grid) fills
+    // the form at once; otherwise the fields show a skeleton until it loads.
+    const [cached] = useState(() => peekProject(projectId) ?? null);
+    const [projectData, setprojectData] = useState<EditProjectForm>(
+        () => cached ?? { projectName: "", description: "", workflow: [], createdAt: new Date() }
+    );
+    const [loaded, setLoaded] = useState(cached !== null);
     const [loading, setLoading] = useState(false);
     const [workflowError, setWorkflowError] = useState(false);
     // Tasks per workflow state, so states that still hold tasks can't be
     // removed (their tasks would vanish from the board).
     const [taskCounts, setTaskCounts] = useState<Record<string, number>>({});
-    const [savedWorkflow, setSavedWorkflow] = useState<string[]>([]);
+    const [savedWorkflow, setSavedWorkflow] = useState<string[]>(cached?.workflow ?? []);
     const [blockedMessage, setBlockedMessage] = useState("");
 
     const navigate = useNavigate();
 
     useEffect(() => {
         const fetchprojectData = async () => {
+            if (cached) return;
             try {
                 const data = await fetchprojectById(projectId);
                 if (data) {
                     setprojectData(data);
                     setSavedWorkflow(data.workflow ?? []);
+                    setLoaded(true);
                 } else {
                     customToast("Project not found", "error");
                     navigate("/xprojects");
@@ -60,7 +67,7 @@ export default function Xeditproject() {
 
         fetchprojectData();
         fetchTaskCounts();
-    }, [projectId, navigate]);
+    }, [projectId, navigate, cached]);
 
     const tasksInStateMessage = (state: string, count: number) =>
         `"${state}" still has ${count} ${count === 1 ? "task" : "tasks"}. Move ${
@@ -99,6 +106,7 @@ export default function Xeditproject() {
 
     const handleFormSubmit = async (e: FormEvent<HTMLFormElement>) => {
         e.preventDefault();
+        if (!loaded) return;
         setLoading(true);
 
         if (!projectData.workflow || projectData.workflow.length === 0) {
@@ -130,6 +138,7 @@ export default function Xeditproject() {
             }
 
             if (result.success) {
+                invalidateResources("projects", `project:${projectId}`, "favourites");
                 customToast(result.message, "success");
                 navigate("/xprojects");
             } else {
@@ -157,43 +166,49 @@ export default function Xeditproject() {
                     meta="Only the person who created a project can change it."
                 />
                 <form onSubmit={handleFormSubmit} className="card flex flex-col gap-6">
-                    <div>
-                        <label className="label" htmlFor="projectName">
-                            Name
-                        </label>
-                        <input
-                            type="text"
-                            name="projectName"
-                            id="projectName"
-                            value={projectData.projectName || ""}
-                            onChange={handleInputChange}
-                            required
-                            className="field"
-                        />
-                    </div>
-                    <div>
-                        <label className="label" htmlFor="description">
-                            Description
-                        </label>
-                        <textarea
-                            name="description"
-                            id="description"
-                            value={projectData.description || ""}
-                            onChange={handleInputChange}
-                            rows={4}
-                            className="field"
-                        />
-                    </div>
-                    <div className={workflowError ? "rounded-control outline outline-1 outline-offset-8 outline-error-border" : ""}>
-                        <WorkflowPicker value={projectData.workflow ?? []} onToggle={handleWorkflowChange} />
-                        {blockedMessage ? (
-                            <p className="error-text" role="alert">
-                                {blockedMessage}
-                            </p>
-                        ) : (
-                            workflowError && <p className="error-text">Choose at least one state.</p>
-                        )}
-                    </div>
+                    {loaded ? (
+                        <>
+                            <div>
+                                <label className="label" htmlFor="projectName">
+                                    Name
+                                </label>
+                                <input
+                                    type="text"
+                                    name="projectName"
+                                    id="projectName"
+                                    value={projectData.projectName || ""}
+                                    onChange={handleInputChange}
+                                    required
+                                    className="field"
+                                />
+                            </div>
+                            <div>
+                                <label className="label" htmlFor="description">
+                                    Description
+                                </label>
+                                <textarea
+                                    name="description"
+                                    id="description"
+                                    value={projectData.description || ""}
+                                    onChange={handleInputChange}
+                                    rows={4}
+                                    className="field"
+                                />
+                            </div>
+                            <div className={workflowError ? "rounded-control outline outline-1 outline-offset-8 outline-error-border" : ""}>
+                                <WorkflowPicker value={projectData.workflow ?? []} onToggle={handleWorkflowChange} />
+                                {blockedMessage ? (
+                                    <p className="error-text" role="alert">
+                                        {blockedMessage}
+                                    </p>
+                                ) : (
+                                    workflowError && <p className="error-text">Choose at least one state.</p>
+                                )}
+                            </div>
+                        </>
+                    ) : (
+                        <FormFieldsSkeleton fields={PROJECT_FIELDS} label="Loading project" />
+                    )}
                     <FormFooter onCancel={handleCancel} submitLabel="Save changes" loading={loading} loadingLabel="Saving" />
                 </form>
             </div>

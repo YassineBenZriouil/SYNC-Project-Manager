@@ -1,8 +1,9 @@
 import { useState, useEffect, type FormEvent } from "react";
-import { auth, db } from "../firebase";
+import { auth } from "../connection/app";
+import { createUserProfile } from "../connection/profileDB";
+import { loadDashboardLayout } from "../layouts/loaders";
 import { Link, useNavigate } from "react-router-dom";
 import { createUserWithEmailAndPassword } from "firebase/auth";
-import { setDoc, doc } from "firebase/firestore";
 import { customToast } from "../utility/toast";
 import { Spinner } from "../utility/loading";
 import Btn from "../utility/btn";
@@ -25,6 +26,12 @@ export default function Register() {
         if (user && !loading) navigate("/", { replace: true });
     }, [user, loading, navigate]);
 
+    // Signing in swaps to the dashboard layout: start downloading it now so
+    // that swap doesn't wait on a chunk.
+    useEffect(() => {
+        void loadDashboardLayout();
+    }, []);
+
     const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
         e.preventDefault();
         if (loading) return; // Prevent duplicate clicks
@@ -38,7 +45,7 @@ export default function Register() {
             );
             const user = userCredential.user;
 
-            await setDoc(doc(db, "Users", user.uid), { userName, email });
+            await createUserProfile(user.uid, { userName, email });
 
             // Firebase signs the new account in, so useAuth moves App to the
             // dashboard; send it to the home route.

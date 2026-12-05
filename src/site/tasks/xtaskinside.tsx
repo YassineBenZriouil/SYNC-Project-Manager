@@ -1,13 +1,13 @@
-import { useState, useEffect } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { fetchtaskById } from "../../connection/tasksDB";
-import { customToast } from "../../utility/toast";
-import Loading from "../../utility/loading";
+import { peekTask } from "../../connection/userDB";
+import { SkeletonBlock, SkeletonText } from "../../utility/loading";
 import { BtnLink } from "../../utility/btn";
 import Icon from "../../components/icon";
 import PageHeader from "../ui/pageHeader";
 import EmptyState from "../ui/emptyState";
-import type { Task } from "../../types";
+import { useResource } from "../ui/resource";
+import { TaskDetailSkeleton } from "../ui/skeletons";
 
 const formatDue = (due: string) => {
     const date = new Date(`${due}T00:00:00`);
@@ -19,35 +19,33 @@ const formatDue = (due: string) => {
 export default function Xtaskinside() {
     const { taskId = "" } = useParams();
     const navigate = useNavigate();
-    const [taskData, setTaskData] = useState<Task | null>(null);
-    const [loading, setLoading] = useState(true);
-
-    useEffect(() => {
-        const fetchTaskData = async () => {
-            try {
-                const data = await fetchtaskById(taskId);
-                if (data) {
-                    setTaskData(data);
-                } else {
-                    customToast("Task not found", "error");
-                }
-            } catch (error) {
-                console.error("Error fetching task:", error);
-                customToast("Couldn't load the task", "error");
-            } finally {
-                setLoading(false);
-            }
-        };
-
-        fetchTaskData();
-    }, [taskId]);
+    const { data, error } = useResource(
+        taskId ? `task:${taskId}` : null,
+        () => fetchtaskById(taskId),
+        () => peekTask(taskId)
+    );
+    const taskData = data ?? null;
+    const loading = data === undefined && error === undefined;
 
     const back = { onClick: () => navigate(-1), label: "Back" };
 
     if (loading) {
         return (
             <div className="page">
-                <Loading label="Loading task" />
+                <div className="md:max-w-panel-wide">
+                    <PageHeader
+                        back={back}
+                        title={<SkeletonText className="w-56" />}
+                        meta={<SkeletonText className="w-40" />}
+                        actions={
+                            <>
+                                <SkeletonBlock className="size-9 rounded-tab" />
+                                <SkeletonBlock className="h-9 w-20 rounded-tab" />
+                            </>
+                        }
+                    />
+                    <TaskDetailSkeleton />
+                </div>
             </div>
         );
     }
@@ -56,7 +54,11 @@ export default function Xtaskinside() {
         return (
             <div className="page md:max-w-panel-wide">
                 <PageHeader back={back} title="Task" />
-                <EmptyState icon="alert" title="Task not found" text="It may have been deleted, or the link is wrong." />
+                <EmptyState
+                    icon="alert"
+                    title={error === undefined ? "Task not found" : "Couldn't load the task"}
+                    text={error === undefined ? "It may have been deleted, or the link is wrong." : "Check your connection and reload."}
+                />
             </div>
         );
     }

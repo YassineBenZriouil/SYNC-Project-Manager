@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { db } from "../firebase";
-import { getDoc, doc } from "firebase/firestore";
+import { fetchUserProfile } from "../connection/profileDB";
 import useAuth from "../hooks/useAuth";
 import { signOutUser } from "../connection/authDB";
 import { customToast } from "../utility/toast";
@@ -21,11 +20,11 @@ export default function Logout() {
     useEffect(() => {
         if (!uid) return;
         let cancelled = false;
-        getDoc(doc(db, "Users", uid))
-            .then((docSnap) => {
+        fetchUserProfile(uid)
+            .then((profile) => {
                 if (cancelled) return;
-                if (docSnap.exists()) {
-                    setUserDetails(docSnap.data() as User);
+                if (profile) {
+                    setUserDetails(profile);
                 } else {
                     console.warn("No user document found.");
                 }

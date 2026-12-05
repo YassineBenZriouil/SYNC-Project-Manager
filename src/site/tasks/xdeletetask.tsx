@@ -3,6 +3,7 @@ import { useParams, useNavigate } from "react-router-dom";
 import { deletetaskHandler } from "../../connection/tasksDB";
 import { customToast } from "../../utility/toast";
 import ConfirmCard from "../ui/confirmCard";
+import { invalidateResources } from "../ui/resource";
 
 export default function Xdeletetask() {
     const { taskId } = useParams();
@@ -23,6 +24,7 @@ export default function Xdeletetask() {
             if (result === "NA") {
                 navigate("/notallowed");
             } else {
+                invalidateResources(`task:${taskId}`, "tasks:", "counts");
                 navigate(-1);
             }
         } catch (error) {

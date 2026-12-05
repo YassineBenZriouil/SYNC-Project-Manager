@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
     DragDropContext,
     Droppable,
@@ -10,87 +10,81 @@ import {
     searchtaskByQuery,
     changetaskstate,
 } from "../connection/tasksDB";
-import { fetchProjectWorkFlow, fetchprojectById } from "../connection/projectDB";
+import { fetchprojectById } from "../connection/projectDB";
+import { peekProject, peekProjectTasks } from "../connection/userDB";
+import { prefetchTask } from "../connection/prefetch";
 import { useParams } from "react-router-dom";
 import { BtnLink } from "../utility/btn";
 import XTaskCard from "./tasks/xtaskcard";
-import Loading from "../utility/loading";
+import { SkeletonText } from "../utility/loading";
 import Icon from "../components/icon";
 import PageHeader from "./ui/pageHeader";
 import { LAST_BOARD_KEY } from "./tasksIndex";
+import { invalidateResources, useResource } from "./ui/resource";
+import { BoardSkeleton } from "./ui/skeletons";
 import type { TaskWithId } from "../types";
 
 export default function MyTasks() {
     const { projectId } = useParams();
-    const [tasks, setTasks] = useState<TaskWithId[]>([]);
-    const [loading, setLoading] = useState(true);
     const [searchQuery, setSearchQuery] = useState("");
-    const [workflow, setWorkflow] = useState<string[]>([]);
-    const [initialized, setInitialized] = useState(false);
-    const [projectName, setProjectName] = useState("");
+
+    // Project (title + workflow) and tasks load in parallel. Both are
+    // remembered between visits and seeded from the connection cache (a
+    // board prefetched on hover renders straight away); the skeleton only
+    // shows when neither has anything yet.
+    const project = useResource(
+        projectId ? `project:${projectId}` : null,
+        () => fetchprojectById(projectId ?? ""),
+        () => (projectId ? peekProject(projectId) : undefined)
+    );
+    const allTasks = useResource(
+        projectId ? `tasks:${projectId}` : null,
+        () => fetchProjectTasks(projectId),
+        () => (projectId ? peekProjectTasks(projectId) : undefined)
+    );
+
+    // Search results for the latest finished query. While a new query runs
+    // the board keeps showing the previous cards (no loader flip).
+    const [search, setSearch] = useState<{ query: string; results: TaskWithId[] } | null>(null);
+    const searchSeqRef = useRef(0);
 
     // Remember this board for the Tasks entry in the navigation.
     useEffect(() => {
         if (projectId) localStorage.setItem(LAST_BOARD_KEY, projectId);
     }, [projectId]);
 
-    // The board's title (display only).
-    useEffect(() => {
-        if (!projectId) return;
-        let cancelled = false;
-        fetchprojectById(projectId)
-            .then((project) => {
-                if (!cancelled && project) setProjectName(project.projectName);
-            })
-            .catch((error) => console.error("Error fetching project name:", error));
-        return () => {
-            cancelled = true;
-        };
-    }, [projectId]);
+    // Debounced search; runs only when there is a query (an empty query
+    // shows the board's own task list, no refetch).
+    const handleQueryChange = (query: string) => {
+        setSearchQuery(query);
+        if (query === "") {
+            searchSeqRef.current++; // ignore a search still in flight
+            setSearch(null);
+        }
+    };
 
-    // Initial load: workflow and tasks
     useEffect(() => {
-        const initialize = async () => {
+        if (searchQuery === "") return;
+        const seq = ++searchSeqRef.current;
+        const timeoutId = setTimeout(async () => {
             try {
-                setLoading(true);
-                if (!projectId) return;
-                const wf = await fetchProjectWorkFlow(projectId);
-                setWorkflow(wf);
-
-                const userTasks = await fetchProjectTasks(projectId);
-                setTasks(userTasks);
-                setInitialized(true);
-            } catch (error) {
-                console.error("Error initializing data:", error);
-            } finally {
-                setLoading(false);
-            }
-        };
-        initialize();
-    }, [projectId]);
-
-    // Search functionality with debounce
-    useEffect(() => {
-        const performSearch = async () => {
-            if (!initialized) return;
-            try {
-                setLoading(true);
-                if (searchQuery === "") {
-                    const userTasks = await fetchProjectTasks(projectId);
-                    setTasks(userTasks);
-                } else {
-                    const searchedTasks = await searchtaskByQuery(searchQuery, projectId);
-                    setTasks(searchedTasks);
-                }
+                const results = await searchtaskByQuery(searchQuery, projectId);
+                if (seq === searchSeqRef.current) setSearch({ query: searchQuery, results });
             } catch (error) {
                 console.error("Error searching tasks:", error);
-            } finally {
-                setLoading(false);
             }
-        };
-        const timeoutId = setTimeout(performSearch, 300);
+        }, 300);
         return () => clearTimeout(timeoutId);
-    }, [searchQuery, initialized, projectId]);
+    }, [searchQuery, projectId]);
+
+    const tasks = (searchQuery && search ? search.results : allTasks.data) ?? [];
+    const workflow = project.data?.workflow ?? [];
+    const projectName = project.data?.projectName ?? "";
+    const loaded = allTasks.data !== undefined && project.data !== undefined;
+    const failed = !loaded && (allTasks.error !== undefined || project.error !== undefined);
+
+    const moveTask = (list: TaskWithId[], id: string, state: string) =>
+        list.map((task) => (task.id === id ? { ...task, state } : task));
 
     const onDragEnd = async (result: DropResult) => {
         const { destination, source, draggableId } = result;
@@ -103,19 +97,22 @@ export default function MyTasks() {
 
         const taskToMove = tasks.find((task) => task.id === draggableId);
         if (!taskToMove) return;
+        const from = taskToMove.state;
+        const to = destination.droppableId;
 
-        const newTasks = tasks.map((task) =>
-            task.id === draggableId
-                ? { ...task, state: destination.droppableId }
-                : task
-        );
-        setTasks(newTasks);
+        // Optimistic move, in the board list and in any search results.
+        const apply = (state: string) => {
+            allTasks.mutate((previous) => moveTask(previous ?? [], draggableId, state));
+            setSearch((previous) => previous && { ...previous, results: moveTask(previous.results, draggableId, state) });
+        };
+        apply(to);
 
         try {
-            await changetaskstate(draggableId, destination.droppableId);
+            await changetaskstate(draggableId, to);
+            invalidateResources(`task:${draggableId}`, "counts");
         } catch (error) {
             console.error("Error updating task state:", error);
-            setTasks(tasks);
+            apply(from);
             alert("Failed to update task. Please try again.");
         }
     };
@@ -127,11 +124,13 @@ export default function MyTasks() {
         <div className="page">
             <PageHeader
                 back={{ to: "/xprojects", label: "Projects" }}
-                title={projectName || "Board"}
+                title={project.data === undefined && !failed ? <SkeletonText className="w-56" /> : projectName || "Board"}
                 meta={
-                    loading
-                        ? "Loading board"
-                        : `${tasks.length} ${tasks.length === 1 ? "task" : "tasks"} · Drag a card to move it`
+                    !loaded ? (
+                        failed ? "Couldn't load this board. Reload to try again." : <SkeletonText className="w-40" />
+                    ) : (
+                        `${tasks.length} ${tasks.length === 1 ? "task" : "tasks"} · Drag a card to move it`
+                    )
                 }
                 actions={
                     <BtnLink to={`/xaddtask/${projectId}`} icon="plus">
@@ -150,15 +149,15 @@ export default function MyTasks() {
                 <input
                     id="task-search"
                     value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
+                    onChange={(e) => handleQueryChange(e.target.value)}
                     placeholder="Search by name or description"
                     type="search"
                     className="field field-search"
                 />
             </div>
 
-            {loading ? (
-                <Loading label="Loading board" />
+            {!loaded ? (
+                !failed && <BoardSkeleton columns={workflow.length || 4} />
             ) : workflow.length === 0 ? (
                 <p className="text-body text-text-muted">This project has no workflow states yet.</p>
             ) : (
@@ -196,6 +195,7 @@ export default function MyTasks() {
                                                                     ref={dragProvided.innerRef}
                                                                     {...dragProvided.draggableProps}
                                                                     {...dragProvided.dragHandleProps}
+                                                                    onMouseEnter={() => void prefetchTask(task.id)}
                                                                     className="pb-2 outline-none [&:focus-visible>article]:outline-2 [&:focus-visible>article]:outline-offset-2 [&:focus-visible>article]:outline-focus-ring"
                                                                 >
                                                                     <XTaskCard task={task} dragging={dragSnapshot.isDragging} />

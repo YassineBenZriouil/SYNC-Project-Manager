@@ -31,6 +31,12 @@
                     .setAttribute("content", t === "light" ? "#f5f5f7" : "#000000");
             })();
         </script>
+        <!-- Page background before the stylesheet arrives (= --c-bg), so the first
+             paint is already the app's black or light grey, not the browser default. -->
+        <style>
+            html { background: #000000; }
+            html.light { background: #f5f5f7; }
+        </style>
         <title>SYNC: projects and tasks, in sync</title>
         <meta
             name="description"
