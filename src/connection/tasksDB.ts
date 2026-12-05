@@ -3,56 +3,72 @@ import {
     addDoc,
     deleteDoc,
     doc,
-    query,
-    where,
-    getDocs,
     updateDoc,
-    getDoc,
 } from "firebase/firestore";
 
 import { db } from "../firebase";
-import { getCurrentUserEmail, getCurrentUserPath, UserIsCreator_T } from "./userDB";
+import {
+    getCurrentUserEmail,
+    getCurrentUserPath,
+    getProjectTasks,
+    getTask,
+    taskCountKey,
+    taskKey,
+    tasksKey,
+    UserIsCreator_T,
+} from "./userDB";
+import { invalidate } from "./cache";
 import { fetchCurrentUserprojects, fetchProjectWorkFlow } from "./projectDB";
 import { getErrorMessage } from "../utility/errors";
 import type {
     MutationResult,
     NewTask,
     NotAllowed,
-    ProjectPath,
     Task,
     TaskUpdate,
     TaskWithId,
 } from "../types";
 
+/**
+ * Drops a task and the cached board lists after a write to it. Every board
+ * list is dropped (cheap: they are refetched only when a board asks again),
+ * which also covers a task whose project is not in the cache.
+ */
+const invalidateTask = (taskId: string): void => {
+    invalidate(taskKey(taskId), "tasks:");
+};
+
 /** Creates a task in the project's first workflow state. Resolves to its ID; throws on failure. */
 export const addtaskhandler = async (task: NewTask, projectId: string): Promise<string> => {
-    const userPath = await getCurrentUserPath();
+    if (task.project !== `Projects/${projectId}`) {
+        throw new Error("Task does not belong to this project.");
+    }
+    // Independent reads: the user (instant once signed in) and the workflow
+    // (cached from the board) run together.
+    const [userPath, workflow] = await Promise.all([
+        getCurrentUserPath(),
+        fetchProjectWorkFlow(projectId),
+    ]);
     if (!userPath) {
         throw new Error("No user is currently logged in.");
     }
     if (task.creator !== userPath) {
         throw new Error("A task can only be created for the signed-in user.");
     }
-    if (task.project !== `Projects/${projectId}`) {
-        throw new Error("Task does not belong to this project.");
-    }
-
-    const workflow = await fetchProjectWorkFlow(projectId);
     if (workflow.length === 0) {
         throw new Error("Workflow is empty or undefined.");
     }
 
-    const docRef = await addDoc(collection(db, "Tasks"), { ...task, state: workflow[0] });
-    return docRef.id;
+    try {
+        const docRef = await addDoc(collection(db, "Tasks"), { ...task, state: workflow[0] });
+        return docRef.id;
+    } finally {
+        invalidate(tasksKey(projectId), taskCountKey(userPath.slice("/Users/".length)));
+    }
 };
 
-const queryProjectTasks = async (projectId: string): Promise<TaskWithId[]> => {
-    const projectPath: ProjectPath = `Projects/${projectId}`;
-    const snapshot = await getDocs(
-        query(collection(db, "Tasks"), where("project", "==", projectPath))
-    );
-    return snapshot.docs.map((d): TaskWithId => ({ id: d.id, ...(d.data() as Task) }));
-};
+/** The board query, cached per project (see userDB.ts). */
+const queryProjectTasks = getProjectTasks;
 
 export const fetchProjectTasks = async (projectId: string | undefined): Promise<TaskWithId[]> => {
     if (!projectId) {
@@ -62,7 +78,8 @@ export const fetchProjectTasks = async (projectId: string | undefined): Promise<
         if (!(await getCurrentUserPath())) {
             return [];
         }
-        return await queryProjectTasks(projectId);
+        // A copy, so a caller sorting or splicing its list cannot touch the cache.
+        return (await queryProjectTasks(projectId)).slice();
     } catch (error) {
         console.error("Error fetching tasks for project:", error);
         return [];
@@ -91,7 +108,7 @@ export const searchtaskByQuery = async (
         tasks = (await Promise.all(projects.map((p) => queryProjectTasks(p.id)))).flat();
     }
 
-    if (!needle) return tasks;
+    if (!needle) return tasks.slice();
     return tasks.filter(
         (task) =>
             (task.taskName ?? "").toLowerCase().includes(needle) ||
@@ -111,7 +128,12 @@ export const deletetaskHandler = async (
         if (!allowed) {
             return "NA";
         }
-        await deleteDoc(doc(db, "Tasks", TaskId));
+        try {
+            await deleteDoc(doc(db, "Tasks", TaskId));
+        } finally {
+            invalidateTask(TaskId);
+            invalidate("taskCount:");
+        }
         return { success: true, message: "Task deleted successfully" };
     } catch (error) {
         console.error("Error deleting task:", error);
@@ -153,7 +175,11 @@ export const edittaskHandler = async (
             return { success: false, message: "Nothing to update" };
         }
 
-        await updateDoc(doc(db, "Tasks", taskId), changes);
+        try {
+            await updateDoc(doc(db, "Tasks", taskId), changes);
+        } finally {
+            invalidateTask(taskId);
+        }
         return { success: true, message: "Task updated successfully" };
     } catch (error) {
         console.error("Error updating task:", error);
@@ -161,10 +187,8 @@ export const edittaskHandler = async (
     }
 };
 
-export const fetchtaskById = async (taskId: string): Promise<Task | null> => {
-    const taskSnapshot = await getDoc(doc(db, "Tasks", taskId));
-    return taskSnapshot.exists() ? (taskSnapshot.data() as Task) : null;
-};
+/** Cached; free when opened from a board that already loaded the task. */
+export const fetchtaskById = async (taskId: string): Promise<Task | null> => getTask(taskId);
 
 /**
  * Moves a task to another workflow state (any project member may do this).
@@ -182,5 +206,7 @@ export const changetaskstate = async (taskId: string, state: string): Promise<vo
     } catch (error) {
         console.error("Error updating task state:", error);
         throw error;
+    } finally {
+        invalidateTask(taskId);
     }
 };

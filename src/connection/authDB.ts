@@ -1,5 +1,6 @@
 import { signOut, type User } from "firebase/auth";
-import { auth } from "../firebase";
+import { auth } from "./app";
+import { clearCache } from "./cache";
 
 /**
  * localStorage key older components still read to decide whether someone is
@@ -32,5 +33,6 @@ export const syncLegacyLoggedInUser = (user: User | null): void => {
  */
 export const signOutUser = async (): Promise<void> => {
     await signOut(auth);
+    clearCache();
     syncLegacyLoggedInUser(null);
 };
