@@ -8,6 +8,8 @@
 
 A calm project manager for small teams: create a project, bring people in with a code, and move work across one shared board.
 
+**[ybz-sync.vercel.app](https://ybz-sync.vercel.app)**
+
 <p>
   <img alt="React 19 and TypeScript" src="https://img.shields.io/badge/React_19-TypeScript-111111?style=flat-square" />
   <img alt="Vite 8" src="https://img.shields.io/badge/build-Vite_8-111111?style=flat-square" />
